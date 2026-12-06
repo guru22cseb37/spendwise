@@ -21,6 +21,28 @@ app.use(
 )
 app.use(express.json())
 
+let connectPromise = null
+function connectDB() {
+  if (mongoose.connection.readyState === 1) return Promise.resolve()
+  if (!connectPromise) {
+    connectPromise = mongoose.connect(MONGODB_URI).catch((err) => {
+      connectPromise = null
+      throw err
+    })
+  }
+  return connectPromise
+}
+
+app.use(async (_req, res, next) => {
+  try {
+    await connectDB()
+    next()
+  } catch (err) {
+    console.error('[SpendWise Server] MongoDB connection error:', err)
+    res.status(500).json({ error: 'Database connection failed' })
+  }
+})
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, dbState: mongoose.connection.readyState })
 })
@@ -32,15 +54,18 @@ app.use('/api/goals', goalRoutes)
 app.use('/api/save-mode', saveModeRoutes)
 app.use('/api/ai-chat', aiChatRoutes)
 
-mongoose
-  .connect(MONGODB_URI)
-  .then(() => {
-    console.log('[SpendWise Server] Connected to MongoDB')
-    app.listen(PORT, () => {
-      console.log(`[SpendWise Server] Listening on http://localhost:${PORT}`)
+if (!process.env.VERCEL) {
+  connectDB()
+    .then(() => {
+      console.log('[SpendWise Server] Connected to MongoDB')
+      app.listen(PORT, () => {
+        console.log(`[SpendWise Server] Listening on http://localhost:${PORT}`)
+      })
     })
-  })
-  .catch((err) => {
-    console.error('[SpendWise Server] MongoDB connection error:', err)
-    process.exit(1)
-  })
+    .catch((err) => {
+      console.error('[SpendWise Server] MongoDB connection error:', err)
+      process.exit(1)
+    })
+}
+
+export default app
