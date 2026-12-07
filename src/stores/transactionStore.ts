@@ -447,10 +447,11 @@ export const useTransactionStore = create<TransactionState>()(
           .range(from, to)
 
         if (data && data.length > 0) {
-          saveLocalTransactions(data, userId)
+          const typedTransactions = data as Transaction[]
+          saveLocalTransactions(typedTransactions, userId)
           set({
-            transactions: data,
-            totalCount: count || data.length,
+            transactions: typedTransactions,
+            totalCount: count || typedTransactions.length,
             currentPage: page,
             loading: false,
           })
@@ -484,8 +485,9 @@ export const useTransactionStore = create<TransactionState>()(
           .order('date', { ascending: false })
 
         if (data && data.length > 0) {
-          saveLocalTransactions(data, userId)
-          set({ transactions: data, totalCount: data.length })
+          const typedTransactions = data as Transaction[]
+          saveLocalTransactions(typedTransactions, userId)
+          set({ transactions: typedTransactions, totalCount: typedTransactions.length })
           return
         }
 

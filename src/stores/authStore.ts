@@ -132,7 +132,7 @@ export const useAuthStore = create<AuthState>()(
     },
 
     signOut: async () => {
-      setAuthToken(null)
+      await supabase.auth.signOut()
       try {
         const { useTransactionStore } = await import('@/stores/transactionStore')
         useTransactionStore.getState().clearMemory()
@@ -152,11 +152,12 @@ export const useAuthStore = create<AuthState>()(
           .eq('id', userId)
           .maybeSingle()
         if (data) {
+          const profileData = data as UserProfile
           const key = `spendwise_user_profile_${userId}`
           try {
-            localStorage.setItem(key, JSON.stringify(data))
+            localStorage.setItem(key, JSON.stringify(profileData))
           } catch {}
-          set({ profile: data })
+          set({ profile: profileData })
         }
       } catch {
         // Fallback profile if any

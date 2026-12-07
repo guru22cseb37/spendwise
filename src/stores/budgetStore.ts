@@ -83,8 +83,9 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
           .select('*')
           .order('created_at', { ascending: false })
         if (data) {
-          set({ budgets: data })
-          persistBudgets(data, userId)
+          const typedBudgets = data as Budget[]
+          set({ budgets: typedBudgets })
+          persistBudgets(typedBudgets, userId)
         }
       } catch {
         // Local data remains active
