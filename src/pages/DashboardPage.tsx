@@ -60,7 +60,10 @@ export default function DashboardPage() {
     const totalExpense = transactions
       .filter((t) => t.type === 'expense')
       .reduce((s, t) => s + t.amount_minor, 0)
-    const totalFundsMinor = opening + totalIncome
+    const totalBudgetMinor = budgets
+      .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
+      .reduce((s, b) => s + b.total_minor, 0)
+    const totalFundsMinor = opening + totalIncome > 0 ? opening + totalIncome : totalBudgetMinor
     const totalBalanceMinor = totalFundsMinor - totalExpense
 
     const monthTx = transactions.filter((t) => t.date.startsWith(currentMonth))
@@ -80,7 +83,7 @@ export default function DashboardPage() {
       monthExpenseMinor,
       monthSavingsMinor,
     }
-  }, [transactions, profile?.opening_balance_minor, currentMonth])
+  }, [transactions, budgets, profile?.opening_balance_minor, currentMonth])
 
   const safeToSpend = useMemo(
     () =>
