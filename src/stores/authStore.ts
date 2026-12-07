@@ -5,7 +5,7 @@
 
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
-import { apiFetch, setAuthToken } from '@/lib/api'
+import { supabase } from '@/lib/supabase'
 import { UserProfile } from '@/types'
 
 export interface AuthUser {
@@ -146,7 +146,11 @@ export const useAuthStore = create<AuthState>()(
 
     fetchProfile: async (userId) => {
       try {
-        const { user: data } = await apiFetch<{ user: UserProfile }>('/auth/me')
+        const { data } = await supabase
+          .from('users_profile')
+          .select('*')
+          .eq('id', userId)
+          .maybeSingle()
         if (data) {
           const key = `spendwise_user_profile_${userId}`
           try {
@@ -177,10 +181,7 @@ export const useAuthStore = create<AuthState>()(
       if (user) {
         ;(async () => {
           try {
-            await apiFetch('/auth/profile', {
-              method: 'PUT',
-              body: JSON.stringify(updates),
-            })
+            await supabase.from('users_profile').upsert({ id: user.id, ...updates })
           } catch {}
         })()
       }

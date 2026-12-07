@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { Budget, BudgetPeriod } from '@/types'
-import { apiFetch } from '@/lib/api'
+import { supabase } from '@/lib/supabase'
 
 export interface BudgetFormData {
   period: BudgetPeriod
@@ -78,7 +78,10 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
     // Attempt remote sync if authenticated
     if (userId && userId !== 'guest' && userId !== 'local-user') {
       try {
-        const { data } = await apiFetch<{ data: Budget[] }>('/budgets')
+        const { data } = await supabase
+          .from('budgets')
+          .select('*')
+          .order('created_at', { ascending: false })
         if (data) {
           set({ budgets: data })
           persistBudgets(data, userId)
@@ -113,10 +116,7 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
 
     if (userId && userId !== 'guest' && userId !== 'local-user') {
       try {
-        await apiFetch('/budgets', {
-          method: 'POST',
-          body: JSON.stringify(newBudget),
-        })
+        await supabase.from('budgets').insert(newBudget)
       } catch {
         // Local persistence already guaranteed
       }
@@ -135,10 +135,7 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
 
     try {
       const { id: _id, created_at: _ca, user_id: _uid, ...validUpdates } = updates
-      await apiFetch(`/budgets/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(validUpdates),
-      })
+      await supabase.from('budgets').update(validUpdates).eq('id', id)
     } catch {
       // Local persistence already active
     }
@@ -151,7 +148,7 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
     persistBudgets(updated, activeUid)
 
     try {
-      await apiFetch(`/budgets/${id}`, { method: 'DELETE' })
+      await supabase.from('budgets').delete().eq('id', id)
     } catch {
       // Local persistence already active
     }

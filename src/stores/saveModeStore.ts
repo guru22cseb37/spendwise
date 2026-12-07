@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import { apiFetch } from '@/lib/api'
 
 export interface NoSpendChallenge {
   id: string
@@ -64,10 +63,6 @@ function persistState(state: Partial<SaveModeState>) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
   } catch {}
-  apiFetch('/save-mode', {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  }).catch(() => {})
 }
 
 const initial = loadState()

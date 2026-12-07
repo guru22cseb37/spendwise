@@ -2,8 +2,7 @@ import { useEffect, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
-import { apiFetch, getAuthToken, setAuthToken } from '@/lib/api'
-import { UserProfile } from '@/types'
+import { supabase } from '@/lib/supabase'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingScreen } from '@/components/layout/LoadingScreen'
 import { Toaster } from '@/components/ui/Toaster'
@@ -33,35 +32,26 @@ function App() {
     setTheme(theme)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Initialize JWT auth session
+  // Initialize Supabase auth session
   useEffect(() => {
-    const token = getAuthToken()
-    if (!token) {
-      setSession(null)
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session as any)
+      if (session?.user?.id) {
+        fetchProfile(session.user.id)
+      }
       useAuthStore.setState({ loading: false, initialized: true })
-      return
-    }
+    })
 
-    apiFetch<{ user: UserProfile & { email?: string } }>('/auth/me')
-      .then(({ user }) => {
-        setSession({
-          access_token: token,
-          user: {
-            id: user.id,
-            email: user.email,
-            user_metadata: { display_name: user.display_name || undefined, avatar_url: user.avatar_url || undefined },
-          },
-        })
-        useAuthStore.getState().setProfile(user)
-      })
-      .catch(() => {
-        setAuthToken(null)
-        setSession(null)
-      })
-      .finally(() => {
-        useAuthStore.setState({ loading: false, initialized: true })
-      })
-  }, [setSession])
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session as any)
+      if (session?.user?.id) {
+        fetchProfile(session.user.id)
+      }
+      useAuthStore.setState({ loading: false, initialized: true })
+    })
+
+    return () => subscription.unsubscribe()
+  }, [setSession, fetchProfile])
 
   if (loading || !initialized) {
     return <LoadingScreen />

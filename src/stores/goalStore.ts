@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { SavingsGoal } from '@/types'
-import { apiFetch } from '@/lib/api'
+import { supabase } from '@/lib/supabase'
 
 export interface GoalFormData {
   name: string
@@ -110,7 +110,10 @@ export const useGoalStore = create<GoalState>((set, get) => ({
 
     if (userId && userId !== 'local-user') {
       try {
-        const { data } = await apiFetch<{ data: SavingsGoal[] }>('/goals')
+        const { data } = await supabase
+          .from('savings_goals')
+          .select('*')
+          .order('created_at', { ascending: false })
         if (data && data.length > 0) {
           set({ goals: data })
           persistGoals(data)
@@ -144,10 +147,7 @@ export const useGoalStore = create<GoalState>((set, get) => ({
 
     if (userId && userId !== 'local-user') {
       try {
-        await apiFetch('/goals', {
-          method: 'POST',
-          body: JSON.stringify(newGoal),
-        })
+        await supabase.from('savings_goals').insert(newGoal)
       } catch {
         // Fallback active
       }
@@ -174,13 +174,13 @@ export const useGoalStore = create<GoalState>((set, get) => ({
     const updatedGoal = updated.find(g => g.id === id)
     if (updatedGoal) {
       try {
-        await apiFetch(`/goals/${id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
+        await supabase
+          .from('savings_goals')
+          .update({
             current_minor: updatedGoal.current_minor,
             updated_at: updatedGoal.updated_at,
-          }),
-        })
+          })
+          .eq('id', id)
       } catch {
         // Fallback active
       }
@@ -196,10 +196,7 @@ export const useGoalStore = create<GoalState>((set, get) => ({
 
     try {
       const { id: _id, created_at: _ca, user_id: _uid, ...validUpdates } = updates
-      await apiFetch(`/goals/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(validUpdates),
-      })
+      await supabase.from('savings_goals').update(validUpdates).eq('id', id)
     } catch {
       // Fallback active
     }
@@ -211,7 +208,7 @@ export const useGoalStore = create<GoalState>((set, get) => ({
     persistGoals(updated)
 
     try {
-      await apiFetch(`/goals/${id}`, { method: 'DELETE' })
+      await supabase.from('savings_goals').delete().eq('id', id)
     } catch {
       // Fallback active
     }

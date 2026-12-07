@@ -6,7 +6,7 @@
 
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
-import { apiFetch } from '@/lib/api'
+import { supabase } from '@/lib/supabase'
 import { Transaction, TransactionFilters, TransactionSort, Category } from '@/types'
 import { TransactionFormValues } from '@/lib/schemas'
 import { toMinorUnits } from '@/lib/calculations'
@@ -438,9 +438,13 @@ export const useTransactionStore = create<TransactionState>()(
     fetchTransactions: async (userId, page = 1) => {
       set({ loading: true, error: null, activeUserId: userId })
       try {
-        const { data, count } = await apiFetch<{ data: Transaction[]; count: number }>(
-          `/transactions?page=${page}&limit=${PAGE_SIZE}`
-        )
+        const from = (page - 1) * PAGE_SIZE
+        const to = from + PAGE_SIZE - 1
+        const { data, count } = await supabase
+          .from('transactions')
+          .select('*', { count: 'exact' })
+          .order('date', { ascending: false })
+          .range(from, to)
 
         if (data && data.length > 0) {
           saveLocalTransactions(data, userId)
@@ -474,7 +478,10 @@ export const useTransactionStore = create<TransactionState>()(
     fetchAllTransactions: async (userId) => {
       set({ activeUserId: userId })
       try {
-        const { data } = await apiFetch<{ data: Transaction[] }>('/transactions')
+        const { data } = await supabase
+          .from('transactions')
+          .select('*')
+          .order('date', { ascending: false })
 
         if (data && data.length > 0) {
           saveLocalTransactions(data, userId)
@@ -522,23 +529,21 @@ export const useTransactionStore = create<TransactionState>()(
         updated_at: new Date().toISOString(),
       }
 
-      // Try syncing with MongoDB API in background
+      // Try syncing with Supabase in background
       try {
-        await apiFetch('/transactions', {
-          method: 'POST',
-          body: JSON.stringify({
-            id: newTx.id,
-            amount_minor: newTx.amount_minor,
-            type: newTx.type,
-            category_id: newTx.category_id,
-            date: newTx.date,
-            time: newTx.time,
-            merchant: newTx.merchant,
-            description: newTx.description,
-            payment_method: newTx.payment_method,
-            tags: newTx.tags,
-            notes: newTx.notes,
-          }),
+        await supabase.from('transactions').insert({
+          id: newTx.id,
+          user_id: newTx.user_id,
+          amount_minor: newTx.amount_minor,
+          type: newTx.type,
+          category_id: newTx.category_id,
+          date: newTx.date,
+          time: newTx.time,
+          merchant: newTx.merchant,
+          description: newTx.description,
+          payment_method: newTx.payment_method,
+          tags: newTx.tags,
+          notes: newTx.notes,
         })
       } catch {
         // Safe fallback
@@ -590,9 +595,9 @@ export const useTransactionStore = create<TransactionState>()(
       try {
         const updatedTx = updatedList.find(t => t.id === id)
         if (updatedTx) {
-          await apiFetch(`/transactions/${id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({
+          await supabase
+            .from('transactions')
+            .update({
               amount_minor: updatedTx.amount_minor,
               type: updatedTx.type,
               category_id: updatedTx.category_id,
@@ -603,8 +608,8 @@ export const useTransactionStore = create<TransactionState>()(
               payment_method: updatedTx.payment_method,
               tags: updatedTx.tags,
               notes: updatedTx.notes,
-            }),
-          })
+            })
+            .eq('id', id)
         }
       } catch {
         // Local persistence already active
@@ -624,7 +629,7 @@ export const useTransactionStore = create<TransactionState>()(
       })
 
       try {
-        await apiFetch(`/transactions/${id}`, { method: 'DELETE' })
+        await supabase.from('transactions').delete().eq('id', id)
       } catch {}
     },
 
@@ -641,21 +646,19 @@ export const useTransactionStore = create<TransactionState>()(
       })
 
       try {
-        await apiFetch('/transactions', {
-          method: 'POST',
-          body: JSON.stringify({
-            id: lastDeleted.id,
-            amount_minor: lastDeleted.amount_minor,
-            type: lastDeleted.type,
-            category_id: lastDeleted.category_id,
-            date: lastDeleted.date,
-            time: lastDeleted.time,
-            merchant: lastDeleted.merchant,
-            description: lastDeleted.description,
-            payment_method: lastDeleted.payment_method,
-            tags: lastDeleted.tags,
-            notes: lastDeleted.notes,
-          }),
+        await supabase.from('transactions').insert({
+          id: lastDeleted.id,
+          user_id: lastDeleted.user_id,
+          amount_minor: lastDeleted.amount_minor,
+          type: lastDeleted.type,
+          category_id: lastDeleted.category_id,
+          date: lastDeleted.date,
+          time: lastDeleted.time,
+          merchant: lastDeleted.merchant,
+          description: lastDeleted.description,
+          payment_method: lastDeleted.payment_method,
+          tags: lastDeleted.tags,
+          notes: lastDeleted.notes,
         })
       } catch {}
     },

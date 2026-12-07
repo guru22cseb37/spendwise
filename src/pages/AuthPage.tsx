@@ -6,8 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { apiFetch, setAuthToken } from '@/lib/api'
-import { UserProfile } from '@/types'
+import { supabase } from '@/lib/supabase'
 import { signInSchema, signUpSchema } from '@/lib/schemas'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -41,24 +40,25 @@ export default function AuthPage() {
     }
     setBusy(true)
     try {
-      const endpoint = isSignUp ? '/auth/register' : '/auth/login'
-      const body = isSignUp ? { email, password, display_name: displayName } : { email, password }
-      const { token, user: profile } = await apiFetch<{ token: string; user: UserProfile & { email?: string } }>(endpoint, {
-        method: 'POST',
-        body: JSON.stringify(body),
-      })
-
-      setAuthToken(token)
-      useAuthStore.getState().setSession({
-        access_token: token,
-        user: {
-          id: profile.id,
-          email: profile.email,
-          user_metadata: { display_name: profile.display_name || undefined, avatar_url: profile.avatar_url || undefined },
-        },
-      })
-      useAuthStore.getState().setProfile(profile)
-      navigate('/dashboard', { replace: true })
+      if (isSignUp) {
+        const { data, error: authError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { data: { display_name: displayName } },
+        })
+        if (authError) throw authError
+        if (data.session) {
+          useAuthStore.getState().setSession(data.session as any)
+          navigate('/dashboard', { replace: true })
+        } else {
+          setMessage('Account created! Please check your email to confirm your account.')
+        }
+      } else {
+        const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password })
+        if (authError) throw authError
+        useAuthStore.getState().setSession(data.session as any)
+        navigate('/dashboard', { replace: true })
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not authenticate. Please try again.')
     } finally {
