@@ -60,7 +60,8 @@ export default function DashboardPage() {
     const totalExpense = transactions
       .filter((t) => t.type === 'expense')
       .reduce((s, t) => s + t.amount_minor, 0)
-    const totalBalanceMinor = opening + totalIncome - totalExpense
+    const totalFundsMinor = opening + totalIncome
+    const totalBalanceMinor = totalFundsMinor - totalExpense
 
     const monthTx = transactions.filter((t) => t.date.startsWith(currentMonth))
     const monthIncomeMinor = monthTx
@@ -72,6 +73,8 @@ export default function DashboardPage() {
     const monthSavingsMinor = monthIncomeMinor - monthExpenseMinor
 
     return {
+      totalFundsMinor,
+      totalExpenseMinor: totalExpense,
       totalBalanceMinor,
       monthIncomeMinor,
       monthExpenseMinor,
@@ -182,6 +185,11 @@ export default function DashboardPage() {
           <div className="mt-3 text-4xl sm:text-5xl font-semibold tracking-tight text-foreground">
             {formatINR(metrics.totalBalanceMinor)}
           </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Total funds: <span className="text-foreground font-medium">{formatINR(metrics.totalFundsMinor)}</span>
+            {' · '}
+            Reduction: <span className="text-rose-500 font-medium">-{formatINR(metrics.totalExpenseMinor)}</span>
+          </p>
 
           <div className="mt-6 grid grid-cols-3 gap-4 pt-5 border-t border-border">
             <div>
