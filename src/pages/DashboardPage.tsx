@@ -433,10 +433,10 @@ export default function DashboardPage() {
                   >
                     <div className="min-w-0 pr-3">
                       <p className="text-sm font-medium text-foreground truncate">
-                        {tx.merchant || tx.description || (cat ? formatCategoryName(cat.name, currency) : 'Transaction')}
+                        {tx.merchant || tx.description || (cat ? formatCategoryName(cat.name, profile?.currency) : 'Transaction')}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {tx.date} · {cat ? formatCategoryName(cat.name, currency) : 'General'}
+                        {tx.date} · {cat ? formatCategoryName(cat.name, profile?.currency) : 'General'}
                       </p>
                     </div>
                     <span
