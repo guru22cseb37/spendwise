@@ -93,12 +93,6 @@ export function Sidebar({ onClose, mobile }: SidebarProps) {
           <button
             type="button"
             onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              onClose()
-            }}
-            onTouchEnd={(e) => {
-              e.preventDefault()
               e.stopPropagation()
               onClose()
             }}
