@@ -7,7 +7,7 @@ import {
 import { Download, FileText } from 'lucide-react'
 import { format, subMonths } from 'date-fns'
 import { useAuthStore } from '@/stores/authStore'
-import { useTransactionStore } from '@/stores/transactionStore'
+import { useTransactionStore, formatCategoryName } from '@/stores/transactionStore'
 import {
   buildMonthlyFinancials,
   buildCategoryBreakdown,
@@ -67,7 +67,7 @@ export default function ReportsPage() {
   const categoryData = buildCategoryBreakdown(filteredTransactions)
     .slice(0, 8)
     .map(b => ({
-      name: b.category.name,
+      name: formatCategoryName(b.category.name, currency),
       value: b.total_minor / 100,
       color: b.category.color,
       percent: b.percent_of_expenses.toFixed(1),

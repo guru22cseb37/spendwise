@@ -15,6 +15,11 @@ import { format, subDays } from 'date-fns'
 const PAGE_SIZE = 50
 const LOCAL_TX_KEY = 'spendwise_transactions_v2'
 
+export function formatCategoryName(name: string, currency = 'INR'): string {
+  if (currency === 'TWD') return name
+  return name.replace(/\s*\([^)]*[\u4e00-\u9fff][^)]*\)/g, '').trim()
+}
+
 export const DEFAULT_CATEGORIES: Category[] = [
   {
     id: 'cat-food',

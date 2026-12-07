@@ -20,7 +20,7 @@ import {
   CartesianGrid,
 } from 'recharts'
 import { useAuthStore } from '@/stores/authStore'
-import { useTransactionStore } from '@/stores/transactionStore'
+import { useTransactionStore, formatCategoryName } from '@/stores/transactionStore'
 import { useBudgetStore } from '@/stores/budgetStore'
 import { useGoalStore } from '@/stores/goalStore'
 import { useSaveModeStore } from '@/stores/saveModeStore'
@@ -433,10 +433,10 @@ export default function DashboardPage() {
                   >
                     <div className="min-w-0 pr-3">
                       <p className="text-sm font-medium text-foreground truncate">
-                        {tx.merchant || tx.description || cat?.name || 'Transaction'}
+                        {tx.merchant || tx.description || (cat ? formatCategoryName(cat.name, currency) : 'Transaction')}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {tx.date} · {cat?.name || 'General'}
+                        {tx.date} · {cat ? formatCategoryName(cat.name, currency) : 'General'}
                       </p>
                     </div>
                     <span
