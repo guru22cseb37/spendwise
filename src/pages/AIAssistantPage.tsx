@@ -164,7 +164,20 @@ export default function AIAssistantPage() {
         content: m.content,
       }))
 
-      const systemMessage = `${TAIWAN_FINANCIAL_SYSTEM_PROMPT}
+      // Try getting user's current GPS coordinates for nearby recommendations
+      let locationContext = ''
+      if (typeof navigator !== 'undefined' && navigator.geolocation) {
+        try {
+          const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 3000, maximumAge: 300000 })
+          )
+          locationContext = `\nUSER CURRENT GPS LOCATION: latitude=${pos.coords.latitude.toFixed(5)}, longitude=${pos.coords.longitude.toFixed(5)} (Use this exact location immediately for "nearby" queries—do NOT ask which city they are in. Include clickable Google Maps links like https://www.google.com/maps/search/?api=1&query=cheap+hotels+near+${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)} or specific nearby places).`
+        } catch {
+          // Location permission denied or unavailable
+        }
+      }
+
+      const systemMessage = `${TAIWAN_FINANCIAL_SYSTEM_PROMPT}${locationContext}
 
 PAN-INDIA & LOCAL DISCOVERY EXPERTISE:
 - You are an expert on all 28 Indian states, 8 Union Territories, and every major and tier-2/3 city in India (including Chennai, Bengaluru/Bangalore, Mumbai, Delhi NCR, Hyderabad, Pune, Kolkata, Kochi, Jaipur, Ahmedabad, Coimbatore, Madurai, etc.).
