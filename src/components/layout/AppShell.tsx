@@ -57,29 +57,18 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Mobile Sidebar Overlay — strictly rendered ONLY on mobile (<1024px) when open */}
       {!isDesktop && (
-        <AnimatePresence>
-          {mobileSidebarOpen && (
-            <div className="relative z-50">
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm pointer-events-auto cursor-pointer"
-                onClick={() => setMobileSidebarOpen(false)}
-                aria-hidden="true"
-              />
-              <motion.div
-                initial={{ x: '-100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '-100%' }}
-                transition={{ type: 'spring', stiffness: 500, damping: 40 }}
-                className="fixed inset-y-0 left-0 z-50 shadow-2xl pointer-events-auto"
-              >
-                <Sidebar mobile onClose={() => setMobileSidebarOpen(false)} />
-              </motion.div>
+        {mobileSidebarOpen && (
+          <div className="relative z-50">
+            <div
+              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm pointer-events-auto cursor-pointer"
+              onClick={() => setMobileSidebarOpen(false)}
+              aria-hidden="true"
+            />
+            <div className="fixed inset-y-0 left-0 z-50 shadow-2xl pointer-events-auto">
+              <Sidebar mobile onClose={() => setMobileSidebarOpen(false)} />
             </div>
-          )}
-        </AnimatePresence>
+          </div>
+        )}
       )}
 
       {/* Main content area */}
