@@ -48,24 +48,24 @@ const TAIWAN_PROMPT_CHIPS = [
     query: 'Summarize my spending this month, analyze top expense categories, and give me a clear financial health grade with top 3 improvements.',
   },
   {
-    icon: '🇹🇼',
-    label: 'Taiwan Living Hacks',
-    query: 'Give me insider practical strategies to save money living in Taiwan on food (PX Mart, bento, convenience store discount hours) and transportation.',
-  },
-  {
-    icon: '🧾',
-    label: 'Receipt Lottery (發票)',
-    query: 'How does the Taiwan Uniform Invoice Lottery (統一發票) work? How can I register a mobile barcode (載具) to win cash prizes automatically?',
-  },
-  {
-    icon: '🚇',
-    label: 'TPASS & Commuting',
-    query: 'Explain how TPASS 1200 commuter pass works in Taiwan and when it is cheaper than paying with regular EasyCard.',
-  },
-  {
     icon: '🇮🇳',
-    label: 'Taiwan → India Remittance',
-    query: 'How can I save money when remitting TWD (NT$) to INR (₹) in India? What are the best ways to avoid high bank wire fees?',
+    label: 'India City Living Hacks',
+    query: 'I am in Chennai / Bangalore. Give me practical local money-saving tips on PG/rent, metro/bus/auto commuting, tiffin/mess food, and monthly living expenses.',
+  },
+  {
+    icon: '🏨',
+    label: 'Cheap Hotels & Cafes (Maps)',
+    query: 'Suggest affordable budget hotels and cheap cafes in Chennai (or my city) with estimated prices in ₹ and direct Google Maps links for each.',
+  },
+  {
+    icon: '👗',
+    label: 'Budget Dress Stores (Maps)',
+    query: 'Where can I find affordable dress and clothing stores in Bangalore / Chennai with great value? Include direct Google Maps links.',
+  },
+  {
+    icon: '💳',
+    label: 'UPI, Tax & Smart Savings',
+    query: 'How can I optimize my monthly savings in India using UPI budgeting, 50/30/20 rule, SIPs, and avoiding hidden fees?',
   },
   {
     icon: '🔮',
@@ -165,6 +165,13 @@ export default function AIAssistantPage() {
       }))
 
       const systemMessage = `${TAIWAN_FINANCIAL_SYSTEM_PROMPT}
+
+PAN-INDIA & LOCAL DISCOVERY EXPERTISE:
+- You are an expert on all 28 Indian states, 8 Union Territories, and every major and tier-2/3 city in India (including Chennai, Bengaluru/Bangalore, Mumbai, Delhi NCR, Hyderabad, Pune, Kolkata, Kochi, Jaipur, Ahmedabad, Coimbatore, Madurai, etc.).
+- You know local financial conditions for each city: typical PG/flat rent, metro/bus/local-train/auto fares, tiffin/mess/street-food costs, electricity/water/broadband bills, UPI/GST/savings strategies, and regional cost-of-living differences.
+- Whenever the user asks for nearby or cheap/budget hotels, lodges, cafes, restaurants, or dress/clothing stores in any Indian city or neighborhood, provide specific, practical budget-friendly recommendations with estimated prices in ₹ AND include a direct clickable Google Maps link for each place using this exact format:
+  [View on Google Maps](https://www.google.com/maps/search/?api=1&query=PLACE_NAME+CITY+India)
+  (URL-encode spaces as + in the query).
 ${financialContext.transaction_count > 0 ? `
 CURRENT USER FINANCIAL SNAPSHOT (${financialContext.period}):
 - Primary Currency: ${financialContext.currency} (Dual: ${financialContext.exchangeRateText})
