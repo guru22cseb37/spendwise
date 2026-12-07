@@ -116,7 +116,7 @@ export function AppShell({ children }: AppShellProps) {
         {/* Page content */}
         <main
           id="main-content"
-          className="relative z-10 flex-1 overflow-y-auto pb-20 md:pb-0 pointer-events-auto"
+          className="relative z-10 flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden pb-20 md:pb-0 pointer-events-auto"
           tabIndex={-1}
         >
           <motion.div
@@ -124,7 +124,7 @@ export function AppShell({ children }: AppShellProps) {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}
-            className="h-full pointer-events-auto"
+            className="h-full w-full max-w-full overflow-x-hidden pointer-events-auto"
           >
             {children}
           </motion.div>
