@@ -47,6 +47,11 @@ export default function AuthPage() {
           options: { data: { display_name: displayName } },
         })
         if (authError) throw authError
+        fetch('/api/welcome-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, name: displayName }),
+        }).catch(() => {})
         if (data.session) {
           useAuthStore.getState().setSession(data.session as any)
           navigate('/dashboard', { replace: true })
