@@ -38,54 +38,7 @@ function getInitialGoals(userId: string): SavingsGoal[] {
     }
   }
 
-  const now = new Date()
-  const nextYear = new Date(now.getFullYear(), now.getMonth() + 8, 1)
-  const targetDateStr = nextYear.toISOString().split('T')[0]
-
-  const defaults: SavingsGoal[] = [
-    {
-      id: 'g-trip-india',
-      user_id: userId,
-      name: 'Trip to India & Family',
-      icon: '✈️',
-      color: '#3b82f6',
-      target_minor: 3500000, // NT$ 35,000 (≈ ₹92,750)
-      current_minor: 1500000, // NT$ 15,000
-      target_date: targetDateStr,
-      monthly_contribution_minor: 400000, // NT$ 4,000 / month
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    {
-      id: 'g-emergency-fund',
-      user_id: userId,
-      name: 'Taiwan Emergency Fund',
-      icon: '🛡️',
-      color: '#10b981',
-      target_minor: 6000000, // NT$ 60,000 (≈ ₹159,000)
-      current_minor: 3200000, // NT$ 32,000
-      target_date: null,
-      monthly_contribution_minor: 500000, // NT$ 5,000 / month
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    {
-      id: 'g-gadgets-laptop',
-      user_id: userId,
-      name: 'New Laptop / Tech Upgrade',
-      icon: '💻',
-      color: '#a855f7',
-      target_minor: 4200000, // NT$ 42,000
-      current_minor: 1800000, // NT$ 18,000
-      target_date: null,
-      monthly_contribution_minor: 350000, // NT$ 3,500 / month
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-  ]
-
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(defaults))
-  return defaults
+  return []
 }
 
 function persistGoals(goals: SavingsGoal[]) {
