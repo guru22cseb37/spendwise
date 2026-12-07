@@ -18,7 +18,9 @@ interface TransactionItemProps {
 }
 
 export function TransactionItem({ transaction, index }: TransactionItemProps) {
-  const { deleteTransaction, duplicateTransaction } = useTransactionStore()
+  const { categories, deleteTransaction, duplicateTransaction } = useTransactionStore()
+  const resolvedCategory =
+    transaction.category || categories.find((c) => c.id === transaction.category_id)
   const { profile } = useAuthStore()
   const { showConfirm, addToast } = useUIStore()
   const [editOpen, setEditOpen] = useState(false)
@@ -91,11 +93,11 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
             {/* Merchant title & category info */}
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-foreground truncate leading-snug">
-                {transaction.merchant || transaction.description || 'Unnamed transaction'}
+                {transaction.merchant || transaction.description || resolvedCategory?.name || 'Unnamed transaction'}
               </p>
               <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground flex-wrap">
                 <span className="font-medium text-slate-300 truncate max-w-[150px] sm:max-w-none">
-                  {transaction.category?.name || 'Uncategorized'}
+                  {resolvedCategory?.name || 'Uncategorized'}
                 </span>
                 <span className="text-muted-foreground/40 hidden sm:inline">·</span>
                 <span className="hidden sm:inline shrink-0">{formatDate(transaction.date, 'dd MMM')}</span>
