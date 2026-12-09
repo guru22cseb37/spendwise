@@ -1,4 +1,5 @@
 import { Transaction, Budget, SavingsGoal, Category } from '@/types'
+import { getDirectRate } from '@/lib/currency'
 
 export interface SavingOpportunity {
   id: string
@@ -31,13 +32,23 @@ export interface SpendingHealthResult {
   savingsRatePercent: number
 }
 
-export function formatINR(minor: number): string {
+export function convertMinor(minor: number, fromCurrency: string, toCurrency: string): number {
+  if (!fromCurrency || !toCurrency || fromCurrency === toCurrency) return minor
+  return Math.round(minor * getDirectRate(fromCurrency, toCurrency))
+}
+
+export function formatMoney(minor: number, currency: string = 'INR'): string {
   const major = Math.round(minor / 100)
-  return new Intl.NumberFormat('en-IN', {
+  const locale = currency === 'TWD' ? 'zh-TW' : 'en-IN'
+  return new Intl.NumberFormat(locale, {
     style: 'currency',
-    currency: 'INR',
+    currency: currency || 'INR',
     maximumFractionDigits: 0,
   }).format(major)
+}
+
+export function formatINR(minor: number, currency: string = 'INR'): string {
+  return formatMoney(minor, currency)
 }
 
 export function getMonthPrefix(date: Date = new Date()): string {

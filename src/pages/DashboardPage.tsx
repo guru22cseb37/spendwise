@@ -42,6 +42,7 @@ export default function DashboardPage() {
   const { saveModeEnabled, toggleSaveMode } = useSaveModeStore()
 
   const userId = user?.id || 'local-user'
+  const activeCurrency = profile?.currency || 'INR'
 
   useEffect(() => {
     fetchAllTransactions(userId)
