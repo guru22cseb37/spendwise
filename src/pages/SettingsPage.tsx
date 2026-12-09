@@ -317,7 +317,7 @@ function OpeningBalanceCard() {
     setAmount('0')
     setAccountName('')
     setNotes('')
-    addToast({ title: 'Opening Balance Reset', variant: 'info' })
+    addToast({ title: 'Opening Balance Reset', variant: 'default' })
   }
 
   const displayMinor = convertMinor(config.amount_minor, config.currency, activeCurrency)
