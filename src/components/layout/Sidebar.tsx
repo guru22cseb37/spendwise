@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Calendar,
   CreditCard,
+  Briefcase,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,7 @@ const navGroups = [
     title: 'MONEY MANAGEMENT',
     items: [
       { path: '/save-mode', icon: ShieldCheck, label: 'Save Mode' },
+      { path: '/part-time', icon: Briefcase, label: 'Part-Time Income' },
       { path: '/recurring', icon: RepeatIcon, label: 'Recurring' },
       { path: '/subscriptions', icon: CreditCard, label: 'Subscriptions' },
       { path: '/calendar', icon: Calendar, label: 'Calendar' },

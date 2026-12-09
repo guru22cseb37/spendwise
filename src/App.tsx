@@ -17,6 +17,7 @@ const GoalsPage = lazy(() => import('@/pages/GoalsPage'))
 const SaveModePage = lazy(() => import('@/pages/SaveModePage'))
 const CalendarPage = lazy(() => import('@/pages/CalendarPage'))
 const SubscriptionsPage = lazy(() => import('@/pages/SubscriptionsPage'))
+const PartTimeIncomePage = lazy(() => import('@/pages/PartTimeIncomePage'))
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'))
 const AIAssistantPage = lazy(() => import('@/pages/AIAssistantPage'))
 const RecurringPage = lazy(() => import('@/pages/RecurringPage'))
@@ -76,6 +77,7 @@ function App() {
                     <Route path="/save-mode" element={<SaveModePage />} />
                     <Route path="/calendar" element={<CalendarPage />} />
                     <Route path="/subscriptions" element={<SubscriptionsPage />} />
+                    <Route path="/part-time" element={<PartTimeIncomePage />} />
                     <Route path="/lottery" element={<TaiwanLotteryPage />} />
                     <Route path="/reports" element={<ReportsPage />} />
                     <Route path="/ai" element={<AIAssistantPage />} />

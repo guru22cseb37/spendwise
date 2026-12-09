@@ -24,10 +24,13 @@ import { useTransactionStore, formatCategoryName } from '@/stores/transactionSto
 import { useBudgetStore } from '@/stores/budgetStore'
 import { useGoalStore } from '@/stores/goalStore'
 import { useSaveModeStore } from '@/stores/saveModeStore'
+import { useWageStore } from '@/stores/wageStore'
 import {
   calculateSafeToSpend,
   calculateSpendingHealth,
+  convertMinor,
   detectSavingOpportunities,
+  formatMoney,
   formatINR,
   getMonthPrefix,
 } from '@/lib/smartMoneyEngine'
@@ -40,6 +43,7 @@ export default function DashboardPage() {
   const { budgets, fetchBudgets } = useBudgetStore()
   const { goals, fetchGoals } = useGoalStore()
   const { saveModeEnabled, toggleSaveMode } = useSaveModeStore()
+  const { wages, includeInDashboard } = useWageStore()
 
   const userId = user?.id || 'local-user'
   const activeCurrency = profile?.currency || 'INR'
@@ -54,26 +58,41 @@ export default function DashboardPage() {
   const currentMonth = getMonthPrefix()
 
   const metrics = useMemo(() => {
-    const opening = profile?.opening_balance_minor || 0
+    const opening = convertMinor(profile?.opening_balance_minor || 0, 'INR', activeCurrency)
     const totalIncome = transactions
       .filter((t) => t.type === 'income')
-      .reduce((s, t) => s + t.amount_minor, 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
+    const totalWageIncome = includeInDashboard
+      ? wages
+          .filter((w) => w.status !== 'pending')
+          .reduce((s, w) => s + convertMinor(w.amount_minor, w.currency, activeCurrency), 0)
+      : 0
     const totalExpense = transactions
       .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + t.amount_minor, 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
     const totalBudgetMinor = budgets
       .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
       .reduce((s, b) => s + b.total_minor, 0)
-    const totalFundsMinor = opening + totalIncome > 0 ? opening + totalIncome : totalBudgetMinor
+    const totalFundsMinor =
+      opening + totalIncome + totalWageIncome > 0
+        ? opening + totalIncome + totalWageIncome
+        : totalBudgetMinor
     const totalBalanceMinor = totalFundsMinor - totalExpense
 
     const monthTx = transactions.filter((t) => t.date.startsWith(currentMonth))
-    const monthIncomeMinor = monthTx
-      .filter((t) => t.type === 'income')
-      .reduce((s, t) => s + t.amount_minor, 0)
+    const monthWageIncome = includeInDashboard
+      ? wages
+          .filter((w) => w.status !== 'pending' && w.work_date.startsWith(currentMonth))
+          .reduce((s, w) => s + convertMinor(w.amount_minor, w.currency, activeCurrency), 0)
+      : 0
+    const monthIncomeMinor =
+      monthTx
+        .filter((t) => t.type === 'income')
+        .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0) +
+      monthWageIncome
     const monthExpenseMinor = monthTx
       .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + t.amount_minor, 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
     const monthSavingsMinor = monthIncomeMinor - monthExpenseMinor
 
     return {
@@ -84,7 +103,7 @@ export default function DashboardPage() {
       monthExpenseMinor,
       monthSavingsMinor,
     }
-  }, [transactions, budgets, profile?.opening_balance_minor, currentMonth])
+  }, [transactions, budgets, wages, includeInDashboard, activeCurrency, profile?.opening_balance_minor, currentMonth])
 
   const safeToSpend = useMemo(
     () =>
@@ -187,8 +206,13 @@ export default function DashboardPage() {
           </div>
 
           <div className="mt-3 text-4xl sm:text-5xl font-semibold tracking-tight text-foreground">
-            {formatINR(metrics.totalBalanceMinor)}
+            {formatMoney(metrics.totalBalanceMinor, activeCurrency)}
           </div>
+          {activeCurrency === 'TWD' && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Approximately {formatMoney(convertMinor(metrics.totalBalanceMinor, 'TWD', 'INR'), 'INR')}
+            </p>
+          )}
           <p className="mt-1.5 text-xs text-muted-foreground">
             Total funds: <span className="text-foreground font-medium">{formatINR(metrics.totalFundsMinor)}</span>
             {' · '}
