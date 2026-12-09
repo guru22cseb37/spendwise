@@ -5,6 +5,8 @@ import { motion } from 'framer-motion'
 import { User, Palette, Shield, Download, Trash2, ChevronRight, Sparkles, Key } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
+import { useOpeningBalanceStore } from '@/stores/openingBalanceStore'
+import { convertMinor, formatMoney } from '@/lib/smartMoneyEngine'
 import { profileFormSchema, ProfileFormValues } from '@/lib/schemas'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -243,6 +245,11 @@ export default function SettingsPage() {
         </Button>
       </form>
 
+      {/* Opening Balance Configuration */}
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }}>
+        <OpeningBalanceCard />
+      </motion.div>
+
       {/* Danger zone */}
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
         <Card className="border-destructive/30">
@@ -273,5 +280,112 @@ export default function SettingsPage() {
         </Card>
       </motion.div>
     </div>
+  )
+}
+
+function OpeningBalanceCard() {
+  const { profile } = useAuthStore()
+  const { addToast } = useUIStore()
+  const { config, saveOpeningBalance, resetOpeningBalance } = useOpeningBalanceStore()
+  const activeCurrency = profile?.currency || config.currency || 'INR'
+
+  const [amount, setAmount] = useState(() => String(config.amount_minor / 100))
+  const [date, setDate] = useState(config.date)
+  const [accountName, setAccountName] = useState(config.account_name)
+  const [notes, setNotes] = useState(config.notes)
+
+  const handleSave = () => {
+    const num = Number(amount)
+    if (Number.isNaN(num) || num < 0) return
+    saveOpeningBalance({
+      amount_minor: Math.round(num * 100),
+      currency: activeCurrency,
+      date,
+      account_name: accountName.trim(),
+      notes: notes.trim(),
+    })
+    addToast({
+      title: 'Opening Balance Saved',
+      description: `Set to ${formatMoney(Math.round(num * 100), activeCurrency)} as of ${date}.`,
+      variant: 'success',
+    })
+  }
+
+  const handleReset = () => {
+    if (!window.confirm('Reset opening balance to 0?')) return
+    resetOpeningBalance()
+    setAmount('0')
+    setAccountName('')
+    setNotes('')
+    addToast({ title: 'Opening Balance Reset', variant: 'info' })
+  }
+
+  const displayMinor = convertMinor(config.amount_minor, config.currency, activeCurrency)
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Opening Balance</CardTitle>
+        <CardDescription>
+          Initial account balance before tracking in SpendWise AI (not counted as monthly income).
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <Label className="text-xs">Opening Balance Amount ({activeCurrency})</Label>
+            <Input
+              type="number"
+              step="0.01"
+              className="mt-1"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label className="text-xs">Opening Balance Date</Label>
+            <Input
+              type="date"
+              className="mt-1"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <Label className="text-xs">Account Name (optional)</Label>
+            <Input
+              placeholder="e.g. HDFC Savings"
+              className="mt-1"
+              value={accountName}
+              onChange={(e) => setAccountName(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label className="text-xs">Notes (optional)</Label>
+            <Input
+              placeholder="Initial balance note"
+              className="mt-1"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+        </div>
+        {activeCurrency === 'TWD' && config.amount_minor > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Stored: {formatMoney(displayMinor, 'TWD')} (Approximately {formatMoney(convertMinor(displayMinor, 'TWD', 'INR'), 'INR')})
+          </p>
+        )}
+        <div className="flex items-center gap-2 pt-1">
+          <Button type="button" onClick={handleSave} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+            Save Opening Balance
+          </Button>
+          <Button type="button" variant="outline" onClick={handleReset}>
+            Reset
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

@@ -25,6 +25,7 @@ import { useBudgetStore } from '@/stores/budgetStore'
 import { useGoalStore } from '@/stores/goalStore'
 import { useSaveModeStore } from '@/stores/saveModeStore'
 import { useWageStore } from '@/stores/wageStore'
+import { useOpeningBalanceStore } from '@/stores/openingBalanceStore'
 import {
   calculateSafeToSpend,
   calculateSpendingHealth,
@@ -44,6 +45,7 @@ export default function DashboardPage() {
   const { goals, fetchGoals } = useGoalStore()
   const { saveModeEnabled, toggleSaveMode } = useSaveModeStore()
   const { wages, includeInDashboard } = useWageStore()
+  const { config: openingConfig } = useOpeningBalanceStore()
 
   const userId = user?.id || 'local-user'
   const activeCurrency = profile?.currency || 'INR'
@@ -58,16 +60,21 @@ export default function DashboardPage() {
   const currentMonth = getMonthPrefix()
 
   const metrics = useMemo(() => {
-    const opening = convertMinor(profile?.opening_balance_minor || 0, 'INR', activeCurrency)
-    const totalIncome = transactions
+    const opening =
+      openingConfig.amount_minor > 0
+        ? convertMinor(openingConfig.amount_minor, openingConfig.currency, activeCurrency)
+        : convertMinor(profile?.opening_balance_minor || 0, 'INR', activeCurrency)
+    const sinceDate = openingConfig.amount_minor > 0 ? openingConfig.date : ''
+    const eligibleTx = sinceDate ? transactions.filter((t) => t.date >= sinceDate) : transactions
+    const totalIncome = eligibleTx
       .filter((t) => t.type === 'income')
       .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
     const totalWageIncome = includeInDashboard
       ? wages
-          .filter((w) => w.status !== 'pending')
+          .filter((w) => w.status !== 'pending' && (!sinceDate || w.work_date >= sinceDate))
           .reduce((s, w) => s + convertMinor(w.amount_minor, w.currency, activeCurrency), 0)
       : 0
-    const totalExpense = transactions
+    const totalExpense = eligibleTx
       .filter((t) => t.type === 'expense')
       .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
     const totalBudgetMinor = budgets
@@ -96,6 +103,7 @@ export default function DashboardPage() {
     const monthSavingsMinor = monthIncomeMinor - monthExpenseMinor
 
     return {
+      openingMinor: opening,
       totalFundsMinor,
       totalExpenseMinor: totalExpense,
       totalBalanceMinor,
@@ -103,7 +111,7 @@ export default function DashboardPage() {
       monthExpenseMinor,
       monthSavingsMinor,
     }
-  }, [transactions, budgets, wages, includeInDashboard, activeCurrency, profile?.opening_balance_minor, currentMonth])
+  }, [transactions, budgets, wages, includeInDashboard, activeCurrency, openingConfig, profile?.opening_balance_minor, currentMonth])
 
   const safeToSpend = useMemo(
     () =>
@@ -214,9 +222,15 @@ export default function DashboardPage() {
             </p>
           )}
           <p className="mt-1.5 text-xs text-muted-foreground">
-            Total funds: <span className="text-foreground font-medium">{formatINR(metrics.totalFundsMinor)}</span>
+            {metrics.openingMinor > 0 && (
+              <>
+                Opening: <span className="text-foreground font-medium">{formatMoney(metrics.openingMinor, activeCurrency)}</span>
+                {' · '}
+              </>
+            )}
+            Total funds: <span className="text-foreground font-medium">{formatMoney(metrics.totalFundsMinor, activeCurrency)}</span>
             {' · '}
-            Reduction: <span className="text-rose-500 font-medium">-{formatINR(metrics.totalExpenseMinor)}</span>
+            Reduction: <span className="text-rose-500 font-medium">-{formatMoney(metrics.totalExpenseMinor, activeCurrency)}</span>
           </p>
 
           <div className="mt-6 grid grid-cols-3 gap-4 pt-5 border-t border-border">
