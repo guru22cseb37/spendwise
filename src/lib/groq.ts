@@ -23,11 +23,11 @@ import { checkRateLimit } from '@/lib/security'
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions'
 
-// Preferred model list with fallback
+// Preferred model list with reliable Groq production fallbacks
 const MODEL_PRIORITY = [
-  'openai/gpt-oss-120b',
-  'openai/gpt-oss-20b',
-  'qwen/qwen3.8-27b',
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'gemma2-9b-it',
 ]
 
 export function getGroqApiKey(): string {
@@ -83,6 +83,9 @@ export async function callGroqAPI(
     }
   }
   const apiKey = getGroqApiKey()
+  if (!apiKey) {
+    throw new Error('Groq API key is missing. Add VITE_GROQ_API_KEY in .env or set it in Settings.')
+  }
   const model = MODEL_PRIORITY[modelIndex] || MODEL_PRIORITY[0]
 
   try {

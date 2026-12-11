@@ -75,8 +75,8 @@ const TAIWAN_PROMPT_CHIPS = [
 ]
 
 export default function AIAssistantPage() {
-  const { profile, updateProfile } = useAuthStore()
-  const { transactions } = useTransactionStore()
+  const { user, profile, updateProfile } = useAuthStore()
+  const { transactions, fetchAllTransactions } = useTransactionStore()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -96,22 +96,26 @@ export default function AIAssistantPage() {
     scrollToBottom()
   }, [messages, loading])
 
-  // Ensure AI consent is enabled for frictionless experience
+  // Ensure AI consent is enabled and transactions are loaded
   useEffect(() => {
+    if (user?.id) {
+      fetchAllTransactions(user.id)
+    }
     if (profile && !profile.ai_consent) {
       updateProfile({ ai_consent: true }).catch(() => {})
     }
-  }, [profile, updateProfile])
+  }, [user?.id, profile, updateProfile, fetchAllTransactions])
 
   const buildFinancialContext = (): FinancialContext => {
     const now = new Date()
-    const currentMF = buildMonthlyFinancials(transactions, now.getFullYear(), now.getMonth())
-    const prevMF = buildMonthlyFinancials(transactions, now.getFullYear(), now.getMonth() - 1)
+    const currentMF = buildMonthlyFinancials(transactions, now.getFullYear(), now.getMonth(), currency)
+    const prevMF = buildMonthlyFinancials(transactions, now.getFullYear(), now.getMonth() - 1, currency)
     const breakdown = buildCategoryBreakdown(
       transactions.filter(tx => {
         const d = new Date(tx.date)
         return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()
-      })
+      }),
+      currency
     )
 
     const recentTx = transactions.slice(0, 10).map(t => ({
