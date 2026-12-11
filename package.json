@@ -2,7 +2,7 @@
   "name": "spendwiseai",
   "private": true,
   "version": "1.0.0",
-  "description": "SpendWise AI — Know your money. Own your future.",
+  "description": "SpendWise AI | Know your money. Own your future.",
   "type": "module",
   "scripts": {
     "dev": "vite",

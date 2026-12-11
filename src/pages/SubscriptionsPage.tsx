@@ -1,12 +1,20 @@
 import { useMemo, useState } from 'react'
 import { Repeat, AlertCircle } from 'lucide-react'
+import { useAuthStore } from '@/stores/authStore'
 import { useTransactionStore } from '@/stores/transactionStore'
-import { formatINR } from '@/lib/smartMoneyEngine'
+import { useRecurringStore } from '@/stores/recurringStore'
+import { useCurrencyStore } from '@/stores/currencyStore'
+import { convertMinor, formatMoney } from '@/lib/smartMoneyEngine'
 import { Button } from '@/components/ui/button'
 
 export default function SubscriptionsPage() {
+  const { profile } = useAuthStore()
   const { transactions } = useTransactionStore()
+  const { includeSubscriptionsInBudget, setIncludeSubscriptionsInBudget } = useRecurringStore()
+  const { rates } = useCurrencyStore()
   const [flagged, setFlagged] = useState<Record<string, boolean>>({})
+
+  const activeCurrency = profile?.currency || 'TWD'
 
   const detected = useMemo(() => {
     const groups: Record<string, { name: string; count: number; latestAmount: number; lastDate: string }> = {}
@@ -14,25 +22,26 @@ export default function SubscriptionsPage() {
       if (tx.type !== 'expense') continue
       const key = (tx.merchant || tx.description || '').trim().toLowerCase()
       if (!key) continue
+      const convertedAmount = convertMinor(tx.amount_minor, tx.currency || 'TWD', activeCurrency, tx.date)
       if (!groups[key]) {
         groups[key] = {
           name: tx.merchant || tx.description || key,
           count: 0,
-          latestAmount: tx.amount_minor,
+          latestAmount: convertedAmount,
           lastDate: tx.date,
         }
       }
       groups[key].count += 1
       if (tx.date > groups[key].lastDate) {
         groups[key].lastDate = tx.date
-        groups[key].latestAmount = tx.amount_minor
+        groups[key].latestAmount = convertedAmount
       }
     }
 
     return Object.values(groups)
       .filter((g) => g.count >= 2)
       .sort((a, b) => b.latestAmount - a.latestAmount)
-  }, [transactions])
+  }, [transactions, activeCurrency, rates])
 
   const totalMonthlyBurn = detected.reduce((s, d) => s + d.latestAmount, 0)
 
@@ -47,16 +56,25 @@ export default function SubscriptionsPage() {
         </p>
       </div>
 
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex items-center justify-between">
+      <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Estimated Monthly Recurring Burn
           </span>
           <p className="mt-2 text-3xl font-semibold text-foreground">
-            {formatINR(totalMonthlyBurn)}
+            {formatMoney(totalMonthlyBurn, activeCurrency)}
           </p>
+          <label className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={includeSubscriptionsInBudget}
+              onChange={(e) => setIncludeSubscriptionsInBudget(e.target.checked)}
+              className="rounded border-border accent-emerald-600 h-4 w-4"
+            />
+            <span>Include subscriptions in Monthly Budget &amp; Reports</span>
+          </label>
         </div>
-        <Repeat className="h-8 w-8 text-emerald-600 opacity-80" />
+        <Repeat className="h-8 w-8 text-emerald-600 opacity-80 shrink-0" />
       </div>
 
       {detected.length === 0 ? (
@@ -86,7 +104,7 @@ export default function SubscriptionsPage() {
                 </div>
                 <div className="text-right space-y-2">
                   <p className="text-base font-semibold text-foreground">
-                    {formatINR(sub.latestAmount)}/mo
+                    {formatMoney(sub.latestAmount, activeCurrency)}/mo
                   </p>
                   <Button
                     size="sm"

@@ -26,13 +26,14 @@ import { useGoalStore } from '@/stores/goalStore'
 import { useSaveModeStore } from '@/stores/saveModeStore'
 import { useWageStore } from '@/stores/wageStore'
 import { useOpeningBalanceStore } from '@/stores/openingBalanceStore'
+import { useCurrencyStore } from '@/stores/currencyStore'
+import { useRecurringStore, getMonthlyNormalizedMinor } from '@/stores/recurringStore'
 import {
   calculateSafeToSpend,
   calculateSpendingHealth,
   convertMinor,
   detectSavingOpportunities,
   formatMoney,
-  formatINR,
   getMonthPrefix,
 } from '@/lib/smartMoneyEngine'
 import { Button } from '@/components/ui/button'
@@ -46,9 +47,17 @@ export default function DashboardPage() {
   const { saveModeEnabled, toggleSaveMode } = useSaveModeStore()
   const { wages, includeInDashboard } = useWageStore()
   const { config: openingConfig } = useOpeningBalanceStore()
+  const { rates, meta: rateMeta } = useCurrencyStore()
+  const {
+    recurring,
+    includeRecurringInBudget,
+    includeSubscriptionsInBudget,
+    setIncludeRecurringInBudget,
+    setIncludeSubscriptionsInBudget,
+  } = useRecurringStore()
 
   const userId = user?.id || 'local-user'
-  const activeCurrency = profile?.currency || 'INR'
+  const activeCurrency = profile?.currency || 'TWD'
 
   useEffect(() => {
     fetchAllTransactions(userId)
@@ -59,27 +68,59 @@ export default function DashboardPage() {
 
   const currentMonth = getMonthPrefix()
 
+  // Recurring & Subscriptions monthly commitment in activeCurrency
+  const committedExtras = useMemo(() => {
+    const recurringExpenseMinor = recurring
+      .filter((r) => r.is_active && r.type === 'expense')
+      .reduce((sum, r) => sum + getMonthlyNormalizedMinor(r, activeCurrency), 0)
+
+    const groups: Record<string, { count: number; latestMinor: number; lastDate: string }> = {}
+    for (const tx of transactions) {
+      if (tx.type !== 'expense') continue
+      const key = (tx.merchant || tx.description || '').trim().toLowerCase()
+      if (!key) continue
+      const conv = convertMinor(tx.amount_minor, tx.currency || 'TWD', activeCurrency, tx.date)
+      if (!groups[key]) {
+        groups[key] = { count: 0, latestMinor: conv, lastDate: tx.date }
+      }
+      groups[key].count += 1
+      if (tx.date > groups[key].lastDate) {
+        groups[key].lastDate = tx.date
+        groups[key].latestMinor = conv
+      }
+    }
+    const subscriptionsMinor = Object.values(groups)
+      .filter((g) => g.count >= 2)
+      .reduce((s, g) => s + g.latestMinor, 0)
+
+    const totalExtra =
+      (includeRecurringInBudget ? recurringExpenseMinor : 0) +
+      (includeSubscriptionsInBudget ? subscriptionsMinor : 0)
+
+    return { recurringExpenseMinor, subscriptionsMinor, totalExtra }
+  }, [recurring, transactions, activeCurrency, includeRecurringInBudget, includeSubscriptionsInBudget, rates])
+
   const metrics = useMemo(() => {
     const opening =
       openingConfig.amount_minor > 0
         ? convertMinor(openingConfig.amount_minor, openingConfig.currency, activeCurrency)
-        : convertMinor(profile?.opening_balance_minor || 0, 'INR', activeCurrency)
+        : convertMinor(profile?.opening_balance_minor || 0, activeCurrency, activeCurrency)
     const sinceDate = openingConfig.amount_minor > 0 ? openingConfig.date : ''
     const eligibleTx = sinceDate ? transactions.filter((t) => t.date >= sinceDate) : transactions
     const totalIncome = eligibleTx
       .filter((t) => t.type === 'income')
-      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'TWD', activeCurrency, t.date), 0)
     const totalWageIncome = includeInDashboard
       ? wages
           .filter((w) => w.status !== 'pending' && (!sinceDate || w.work_date >= sinceDate))
-          .reduce((s, w) => s + convertMinor(w.amount_minor, w.currency, activeCurrency), 0)
+          .reduce((s, w) => s + convertMinor(w.amount_minor, w.currency, activeCurrency, w.work_date), 0)
       : 0
     const totalExpense = eligibleTx
       .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'TWD', activeCurrency, t.date), 0)
     const totalBudgetMinor = budgets
       .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
-      .reduce((s, b) => s + b.total_minor, 0)
+      .reduce((s, b) => s + convertMinor(b.total_minor, b.currency || activeCurrency, activeCurrency), 0)
     const totalFundsMinor =
       opening + totalIncome + totalWageIncome > 0
         ? opening + totalIncome + totalWageIncome
@@ -90,16 +131,16 @@ export default function DashboardPage() {
     const monthWageIncome = includeInDashboard
       ? wages
           .filter((w) => w.status !== 'pending' && w.work_date.startsWith(currentMonth))
-          .reduce((s, w) => s + convertMinor(w.amount_minor, w.currency, activeCurrency), 0)
+          .reduce((s, w) => s + convertMinor(w.amount_minor, w.currency, activeCurrency, w.work_date), 0)
       : 0
     const monthIncomeMinor =
       monthTx
         .filter((t) => t.type === 'income')
-        .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0) +
+        .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'TWD', activeCurrency, t.date), 0) +
       monthWageIncome
     const monthExpenseMinor = monthTx
       .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'TWD', activeCurrency, t.date), 0)
     const monthSavingsMinor = monthIncomeMinor - monthExpenseMinor
 
     return {
@@ -111,7 +152,7 @@ export default function DashboardPage() {
       monthExpenseMinor,
       monthSavingsMinor,
     }
-  }, [transactions, budgets, wages, includeInDashboard, activeCurrency, openingConfig, profile?.opening_balance_minor, currentMonth])
+  }, [transactions, budgets, wages, includeInDashboard, activeCurrency, openingConfig, profile?.opening_balance_minor, currentMonth, rates])
 
   const safeToSpend = useMemo(
     () =>
@@ -119,19 +160,22 @@ export default function DashboardPage() {
         transactions,
         budgets,
         goals,
-        profile?.opening_balance_minor || 0
+        convertMinor(profile?.opening_balance_minor || 0, activeCurrency, activeCurrency),
+        0,
+        activeCurrency,
+        committedExtras.totalExtra
       ),
-    [transactions, budgets, goals, profile?.opening_balance_minor]
+    [transactions, budgets, goals, profile?.opening_balance_minor, activeCurrency, committedExtras.totalExtra, rates]
   )
 
   const health = useMemo(
-    () => calculateSpendingHealth(transactions, budgets),
-    [transactions, budgets]
+    () => calculateSpendingHealth(transactions, budgets, activeCurrency, committedExtras.totalExtra),
+    [transactions, budgets, activeCurrency, committedExtras.totalExtra, rates]
   )
 
   const opportunities = useMemo(
-    () => detectSavingOpportunities(transactions, categories),
-    [transactions, categories]
+    () => detectSavingOpportunities(transactions, categories, activeCurrency),
+    [transactions, categories, activeCurrency, rates]
   )
 
   const dailyChartData = useMemo(() => {
@@ -140,11 +184,12 @@ export default function DashboardPage() {
     for (const tx of monthTx) {
       const day = tx.date.slice(8, 10)
       if (!byDay[day]) byDay[day] = { day: `${day}`, expense: 0, income: 0 }
-      if (tx.type === 'expense') byDay[day].expense += Math.round(tx.amount_minor / 100)
-      else byDay[day].income += Math.round(tx.amount_minor / 100)
+      const converted = convertMinor(tx.amount_minor, tx.currency || 'TWD', activeCurrency, tx.date)
+      if (tx.type === 'expense') byDay[day].expense += Math.round(converted / 100)
+      else byDay[day].income += Math.round(converted / 100)
     }
     return Object.values(byDay).sort((a, b) => Number(a.day) - Number(b.day))
-  }, [transactions, currentMonth])
+  }, [transactions, currentMonth, activeCurrency, rates])
 
   const recentTransactions = useMemo(
     () => [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6),
@@ -209,7 +254,7 @@ export default function DashboardPage() {
             </span>
             <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-full">
               <TrendingUp className="h-3.5 w-3.5" />
-              Live Ledger
+              Live · {rateMeta.lastUpdatedDate}
             </span>
           </div>
 
@@ -240,8 +285,13 @@ export default function DashboardPage() {
                 Income this month
               </p>
               <p className="mt-1 text-lg font-semibold text-foreground">
-                {formatINR(metrics.monthIncomeMinor)}
+                {formatMoney(metrics.monthIncomeMinor, activeCurrency)}
               </p>
+              {activeCurrency === 'TWD' && (
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  ≈ {formatMoney(convertMinor(metrics.monthIncomeMinor, 'TWD', 'INR'), 'INR')}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-xs text-muted-foreground flex items-center gap-1">
@@ -249,8 +299,13 @@ export default function DashboardPage() {
                 Expenses this month
               </p>
               <p className="mt-1 text-lg font-semibold text-foreground">
-                {formatINR(metrics.monthExpenseMinor)}
+                {formatMoney(metrics.monthExpenseMinor, activeCurrency)}
               </p>
+              {activeCurrency === 'TWD' && (
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  ≈ {formatMoney(convertMinor(metrics.monthExpenseMinor, 'TWD', 'INR'), 'INR')}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-xs text-muted-foreground flex items-center gap-1">
@@ -263,8 +318,13 @@ export default function DashboardPage() {
                   metrics.monthSavingsMinor >= 0 ? 'text-emerald-600' : 'text-rose-500'
                 )}
               >
-                {formatINR(metrics.monthSavingsMinor)}
+                {formatMoney(metrics.monthSavingsMinor, activeCurrency)}
               </p>
+              {activeCurrency === 'TWD' && (
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  ≈ {formatMoney(convertMinor(metrics.monthSavingsMinor, 'TWD', 'INR'), 'INR')}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -281,19 +341,56 @@ export default function DashboardPage() {
               </span>
             </div>
             <div className="mt-3 text-4xl font-semibold tracking-tight text-emerald-600">
-              {formatINR(safeToSpend.dailyLimitMinor)}
+              {formatMoney(safeToSpend.dailyLimitMinor, activeCurrency)}
             </div>
+            {activeCurrency === 'TWD' && (
+              <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                ≈ {formatMoney(convertMinor(safeToSpend.dailyLimitMinor, 'TWD', 'INR'), 'INR')} / day
+              </p>
+            )}
             <p className="mt-1 text-xs font-medium text-foreground">
               Your recommended spending limit for today
             </p>
             <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
               {safeToSpend.explanation}
             </p>
+
+            {/* Recurring & Subscriptions Budget Inclusion Checkboxes */}
+            <div className="mt-3 pt-3 border-t border-border/60 space-y-1.5">
+              <label className="flex items-center justify-between gap-2 text-xs cursor-pointer select-none">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={includeRecurringInBudget}
+                    onChange={(e) => setIncludeRecurringInBudget(e.target.checked)}
+                    className="rounded border-border accent-emerald-600 h-3.5 w-3.5"
+                  />
+                  Include Recurring
+                </span>
+                <span className="font-medium text-foreground tabular-nums">
+                  {formatMoney(committedExtras.recurringExpenseMinor, activeCurrency)}
+                </span>
+              </label>
+              <label className="flex items-center justify-between gap-2 text-xs cursor-pointer select-none">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={includeSubscriptionsInBudget}
+                    onChange={(e) => setIncludeSubscriptionsInBudget(e.target.checked)}
+                    className="rounded border-border accent-emerald-600 h-3.5 w-3.5"
+                  />
+                  Include Subscriptions
+                </span>
+                <span className="font-medium text-foreground tabular-nums">
+                  {formatMoney(committedExtras.subscriptionsMinor, activeCurrency)}
+                </span>
+              </label>
+            </div>
           </div>
 
           <div className="mt-5 pt-4 border-t border-border flex items-center justify-between">
             <span className="text-xs text-muted-foreground">
-              Available pool: {formatINR(safeToSpend.availablePoolMinor)}
+              Available pool: {formatMoney(safeToSpend.availablePoolMinor, activeCurrency)}
             </span>
             <Link
               to="/budgets"
@@ -373,7 +470,7 @@ export default function DashboardPage() {
                         {opp.categoryName}
                       </span>
                       <span className="text-xs font-semibold text-emerald-600">
-                        Save {formatINR(opp.potentialMonthlySavingsMinor)}/mo
+                        Save {formatMoney(opp.potentialMonthlySavingsMinor, activeCurrency)}/mo
                       </span>
                     </div>
                     <p className="mt-2 text-xs text-foreground font-medium">{opp.reason}</p>
@@ -496,7 +593,10 @@ export default function DashboardPage() {
                       )}
                     >
                       {tx.type === 'income' ? '+' : '-'}
-                      {formatINR(tx.amount_minor)}
+                      {formatMoney(
+                        convertMinor(tx.amount_minor, tx.currency || 'TWD', activeCurrency, tx.date),
+                        activeCurrency
+                      )}
                     </span>
                   </div>
                 )

@@ -32,17 +32,28 @@ export interface SpendingHealthResult {
   savingsRatePercent: number
 }
 
-export function convertMinor(minor: number, fromCurrency: string, toCurrency: string): number {
+export function convertMinor(
+  minor: number,
+  fromCurrency: string,
+  toCurrency: string,
+  dateStr?: string
+): number {
   if (!fromCurrency || !toCurrency || fromCurrency === toCurrency) return minor
-  return Math.round(minor * getDirectRate(fromCurrency, toCurrency))
+  return Math.round(minor * getDirectRate(fromCurrency, toCurrency, dateStr))
 }
 
-export function formatMoney(minor: number, currency: string = 'INR'): string {
+export function formatMoney(minor: number, currency: string = 'TWD'): string {
   const major = Math.round(minor / 100)
-  const locale = currency === 'TWD' ? 'zh-TW' : 'en-IN'
+  if (currency === 'TWD') {
+    const formatted = new Intl.NumberFormat('zh-TW', {
+      maximumFractionDigits: 0,
+    }).format(major)
+    return `NT$ ${formatted}`
+  }
+  const locale = currency === 'INR' ? 'en-IN' : 'en-US'
   return new Intl.NumberFormat(locale, {
     style: 'currency',
-    currency: currency || 'INR',
+    currency: currency || 'TWD',
     maximumFractionDigits: 0,
   }).format(major)
 }
@@ -67,7 +78,9 @@ export function calculateSafeToSpend(
   budgets: Budget[],
   goals: SavingsGoal[],
   openingBalanceMinor: number = 0,
-  customReserveMinor: number = 0
+  customReserveMinor: number = 0,
+  activeCurrency: string = 'TWD',
+  extraCommittedMinor: number = 0
 ): SafeToSpendResult {
   const now = new Date()
   const currentMonth = getMonthPrefix(now)
@@ -77,14 +90,16 @@ export function calculateSafeToSpend(
   const monthTx = transactions.filter((t) => t.date.startsWith(currentMonth))
   const monthlyIncomeMinor = monthTx
     .filter((t) => t.type === 'income')
-    .reduce((sum, t) => sum + t.amount_minor, 0)
-  const monthlyExpenseMinor = monthTx
-    .filter((t) => t.type === 'expense')
-    .reduce((sum, t) => sum + t.amount_minor, 0)
+    .reduce((sum, t) => sum + convertMinor(t.amount_minor, t.currency || 'TWD', activeCurrency, t.date), 0)
+  const monthlyExpenseMinor =
+    monthTx
+      .filter((t) => t.type === 'expense')
+      .reduce((sum, t) => sum + convertMinor(t.amount_minor, t.currency || 'TWD', activeCurrency, t.date), 0) +
+    extraCommittedMinor
 
   const totalBudgetMinor = budgets
     .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
-    .reduce((sum, b) => sum + b.total_minor, 0)
+    .reduce((sum, b) => sum + convertMinor(b.total_minor, b.currency || activeCurrency, activeCurrency), 0)
 
   const reservedForGoalsMinor = goals.reduce(
     (sum, g) => sum + (g.monthly_contribution_minor || 0),
@@ -97,11 +112,11 @@ export function calculateSafeToSpend(
 
   if (totalBudgetMinor > 0) {
     availablePoolMinor = Math.max(0, totalBudgetMinor - monthlyExpenseMinor - customReserveMinor)
-    explanation = `Based on ${formatINR(totalBudgetMinor)} monthly budget minus ${formatINR(monthlyExpenseMinor)} spent, divided across ${remainingDays} days left.`
+    explanation = `Based on ${formatMoney(totalBudgetMinor, activeCurrency)} monthly budget minus ${formatMoney(monthlyExpenseMinor, activeCurrency)} spent/committed, divided across ${remainingDays} days left.`
   } else {
     const basePool = monthlyIncomeMinor > 0 ? monthlyIncomeMinor : openingBalanceMinor
     availablePoolMinor = Math.max(0, basePool - monthlyExpenseMinor - reservedForGoalsMinor - customReserveMinor)
-    explanation = `Based on ${formatINR(basePool)} available funds minus ${formatINR(monthlyExpenseMinor)} spent and ${formatINR(reservedForGoalsMinor)} goal reserves over ${remainingDays} days.`
+    explanation = `Based on ${formatMoney(basePool, activeCurrency)} available funds minus ${formatMoney(monthlyExpenseMinor, activeCurrency)} spent and ${formatMoney(reservedForGoalsMinor, activeCurrency)} goal reserves over ${remainingDays} days.`
   }
 
   const dailyLimitMinor = Math.round(availablePoolMinor / remainingDays)
@@ -119,7 +134,9 @@ export function calculateSafeToSpend(
 
 export function calculateSpendingHealth(
   transactions: Transaction[],
-  budgets: Budget[]
+  budgets: Budget[],
+  activeCurrency: string = 'TWD',
+  extraCommittedMinor: number = 0
 ): SpendingHealthResult {
   const now = new Date()
   const currentMonth = getMonthPrefix(now)
@@ -128,13 +145,21 @@ export function calculateSpendingHealth(
   const currTx = transactions.filter((t) => t.date.startsWith(currentMonth))
   const prevTx = transactions.filter((t) => t.date.startsWith(prevMonth))
 
-  const currIncome = currTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount_minor, 0)
-  const currExpense = currTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount_minor, 0)
-  const prevExpense = prevTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount_minor, 0)
+  const currIncome = currTx
+    .filter((t) => t.type === 'income')
+    .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'TWD', activeCurrency, t.date), 0)
+  const currExpense =
+    currTx
+      .filter((t) => t.type === 'expense')
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'TWD', activeCurrency, t.date), 0) +
+    extraCommittedMinor
+  const prevExpense = prevTx
+    .filter((t) => t.type === 'expense')
+    .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'TWD', activeCurrency, t.date), 0)
 
   const totalBudget = budgets
     .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
-    .reduce((s, b) => s + b.total_minor, 0)
+    .reduce((s, b) => s + convertMinor(b.total_minor, b.currency || activeCurrency, activeCurrency), 0)
 
   const budgetUsedPercent = totalBudget > 0 ? Math.round((currExpense / totalBudget) * 100) : 0
   const monthOverMonthPercent =
@@ -170,7 +195,7 @@ export function calculateSpendingHealth(
     }
   }
   if (currIncome > currExpense) {
-    insights.push(`You have ${formatINR(currIncome - currExpense)} net savings so far this month.`)
+    insights.push(`You have ${formatMoney(currIncome - currExpense, activeCurrency)} net savings so far this month.`)
   }
   if (insights.length === 0) {
     insights.push('Add your income and expenses to unlock real-time spending health insights.')
@@ -202,7 +227,8 @@ export function calculateSpendingHealth(
 
 export function detectSavingOpportunities(
   transactions: Transaction[],
-  categories: Category[]
+  categories: Category[],
+  activeCurrency: string = 'TWD'
 ): SavingOpportunity[] {
   const now = new Date()
   const currentMonth = getMonthPrefix(now)
@@ -218,13 +244,13 @@ export function detectSavingOpportunities(
   for (const tx of currExpenses) {
     const cid = tx.category_id || 'other'
     if (!currByCat[cid]) currByCat[cid] = { total: 0, count: 0 }
-    currByCat[cid].total += tx.amount_minor
+    currByCat[cid].total += convertMinor(tx.amount_minor, tx.currency || 'TWD', activeCurrency, tx.date)
     currByCat[cid].count += 1
   }
 
   for (const tx of prevExpenses) {
     const cid = tx.category_id || 'other'
-    prevByCat[cid] = (prevByCat[cid] || 0) + tx.amount_minor
+    prevByCat[cid] = (prevByCat[cid] || 0) + convertMinor(tx.amount_minor, tx.currency || 'TWD', activeCurrency, tx.date)
   }
 
   const opportunities: SavingOpportunity[] = []
@@ -239,7 +265,7 @@ export function detectSavingOpportunities(
     const reductionRate = stats.count >= 5 ? 0.25 : 0.15
     const potentialMonthlySavingsMinor = Math.round(stats.total * reductionRate)
 
-    let reason = `You've spent ${formatINR(stats.total)} across ${stats.count} transaction${stats.count > 1 ? 's' : ''} this month.`
+    let reason = `You've spent ${formatMoney(stats.total, activeCurrency)} across ${stats.count} transaction${stats.count > 1 ? 's' : ''} this month.`
     if (percentChange !== null && percentChange > 15) {
       reason = `Your ${catName.toLowerCase()} expenses increased by ${percentChange}% compared to last month.`
     }

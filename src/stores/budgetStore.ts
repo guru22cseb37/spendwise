@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 
 export interface BudgetFormData {
   period: BudgetPeriod
+  currency?: string
   total_amount: number // in major units (e.g. 15000 for NT$ 15,000)
   warn_threshold_pct?: number
   alert_threshold_pct?: number
@@ -82,10 +83,18 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
           .from('budgets')
           .select('*')
           .order('created_at', { ascending: false })
-        if (data) {
-          const typedBudgets = data as Budget[]
-          set({ budgets: typedBudgets })
-          persistBudgets(typedBudgets, userId)
+        if (data && data.length > 0) {
+          const localById = new Map(local.map(b => [b.id, b]))
+          const merged: Budget[] = (data as Budget[]).map(b => ({
+            ...b,
+            currency: b.currency || localById.get(b.id)?.currency || 'TWD',
+          }))
+          const remoteIds = new Set(merged.map(b => b.id))
+          for (const lb of local) {
+            if (!remoteIds.has(lb.id)) merged.push(lb)
+          }
+          set({ budgets: merged })
+          persistBudgets(merged, userId)
         }
       } catch {
         // Local data remains active
@@ -102,6 +111,7 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
       id: crypto.randomUUID(),
       user_id: userId || 'guest',
       period: data.period,
+      currency: data.currency || 'TWD',
       total_minor: Math.round(data.total_amount * 100),
       start_date: data.start_date || `${yyyy}-${mm}-01`,
       end_date: null,
@@ -117,7 +127,11 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
 
     if (userId && userId !== 'guest' && userId !== 'local-user') {
       try {
-        await supabase.from('budgets').insert(newBudget)
+        const { error: insErr } = await supabase.from('budgets').insert(newBudget)
+        if (insErr) {
+          const { currency: _c, ...legacyBudget } = newBudget
+          await supabase.from('budgets').insert(legacyBudget)
+        }
       } catch {
         // Local persistence already guaranteed
       }

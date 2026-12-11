@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase'
 import { Transaction, TransactionFilters, TransactionSort, Category } from '@/types'
 import { TransactionFormValues } from '@/lib/schemas'
 import { toMinorUnits } from '@/lib/calculations'
+import { getExchangeRates, DEFAULT_USD_RATES } from '@/lib/currency'
 import { format, subDays } from 'date-fns'
 
 const PAGE_SIZE = 50
@@ -368,6 +369,54 @@ function getTxStorageKey(userId?: string | null): string {
   return `spendwise_txs_${userId}`
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function hydrateTransaction(tx: Transaction, categories: Category[] = DEFAULT_CATEGORIES): Transaction {
+  const catMap = Object.fromEntries(categories.map(c => [c.id, c]))
+  const catTag = tx.tags?.find(t => t.startsWith('cat:'))
+  const resolvedCatId = tx.category_id || (catTag ? catTag.slice(4) : null)
+  return {
+    ...tx,
+    currency: tx.currency || 'TWD',
+    category_id: resolvedCatId,
+    category: tx.category || (resolvedCatId ? catMap[resolvedCatId] : undefined),
+    tags: (tx.tags || []).filter(t => !t.startsWith('cat:')),
+  }
+}
+
+function dehydrateForStorage(txs: Transaction[]): Transaction[] {
+  // Lightweight storage: omit redundant embedded category object & null fields
+  return txs.map(({ category: _cat, receipt_url: _rec, recurring_id: _rid, ...rest }) => ({
+    ...rest,
+    receipt_url: null,
+    recurring_id: null,
+  }))
+}
+
+function mergeTransactions(remote: Transaction[], local: Transaction[]): Transaction[] {
+  const byId = new Map<string, Transaction>()
+  for (const tx of local) {
+    byId.set(tx.id, hydrateTransaction(tx))
+  }
+  for (const tx of remote) {
+    const existing = byId.get(tx.id)
+    const hydrated = hydrateTransaction(tx)
+    // Preserve local currency/category_id if remote row lacks it (e.g. pre-migration)
+    byId.set(tx.id, {
+      ...hydrated,
+      currency: tx.currency || existing?.currency || 'TWD',
+      category_id: hydrated.category_id || existing?.category_id || null,
+      category: hydrated.category || existing?.category,
+      exchange_rate: tx.exchange_rate ?? existing?.exchange_rate,
+    })
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const dateCmp = b.date.localeCompare(a.date)
+    if (dateCmp !== 0) return dateCmp
+    return (b.created_at || '').localeCompare(a.created_at || '')
+  })
+}
+
 function loadLocalTransactions(userId?: string | null): Transaction[] {
   if (!userId) return []
   try {
@@ -376,7 +425,7 @@ function loadLocalTransactions(userId?: string | null): Transaction[] {
     if (raw !== null) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed)) {
-        return parsed
+        return parsed.map(tx => hydrateTransaction(tx))
       }
     }
   } catch (err) {
@@ -389,7 +438,7 @@ function loadLocalTransactions(userId?: string | null): Transaction[] {
 function saveLocalTransactions(txs: Transaction[], userId?: string | null): void {
   try {
     const key = getTxStorageKey(userId)
-    localStorage.setItem(key, JSON.stringify(txs))
+    localStorage.setItem(key, JSON.stringify(dehydrateForStorage(txs)))
   } catch (err) {
     console.error('Error saving local transactions', err)
   }
@@ -442,28 +491,28 @@ export const useTransactionStore = create<TransactionState>()(
 
     fetchTransactions: async (userId, page = 1) => {
       set({ loading: true, error: null, activeUserId: userId })
+      const local = loadLocalTransactions(userId)
+      if (local.length > 0 && get().transactions.length === 0) {
+        set({ transactions: local, totalCount: local.length })
+      }
       try {
-        const from = (page - 1) * PAGE_SIZE
-        const to = from + PAGE_SIZE - 1
-        const { data, count } = await supabase
+        const { data } = await supabase
           .from('transactions')
-          .select('*', { count: 'exact' })
+          .select('*')
           .order('date', { ascending: false })
-          .range(from, to)
 
         if (data && data.length > 0) {
-          const typedTransactions = data as Transaction[]
-          saveLocalTransactions(typedTransactions, userId)
+          const merged = mergeTransactions(data as Transaction[], local)
+          saveLocalTransactions(merged, userId)
           set({
-            transactions: typedTransactions,
-            totalCount: count || typedTransactions.length,
+            transactions: merged,
+            totalCount: merged.length,
             currentPage: page,
             loading: false,
           })
           return
         }
 
-        const local = loadLocalTransactions(userId)
         set({
           transactions: local,
           totalCount: local.length,
@@ -471,7 +520,6 @@ export const useTransactionStore = create<TransactionState>()(
           loading: false,
         })
       } catch {
-        const local = loadLocalTransactions(userId)
         set({
           transactions: local,
           totalCount: local.length,
@@ -483,6 +531,10 @@ export const useTransactionStore = create<TransactionState>()(
 
     fetchAllTransactions: async (userId) => {
       set({ activeUserId: userId })
+      const local = loadLocalTransactions(userId)
+      if (local.length > 0 && get().transactions.length === 0) {
+        set({ transactions: local, totalCount: local.length })
+      }
       try {
         const { data } = await supabase
           .from('transactions')
@@ -490,16 +542,14 @@ export const useTransactionStore = create<TransactionState>()(
           .order('date', { ascending: false })
 
         if (data && data.length > 0) {
-          const typedTransactions = data as Transaction[]
-          saveLocalTransactions(typedTransactions, userId)
-          set({ transactions: typedTransactions, totalCount: typedTransactions.length })
+          const merged = mergeTransactions(data as Transaction[], local)
+          saveLocalTransactions(merged, userId)
+          set({ transactions: merged, totalCount: merged.length })
           return
         }
 
-        const local = loadLocalTransactions(userId)
         set({ transactions: local, totalCount: local.length })
       } catch {
-        const local = loadLocalTransactions(userId)
         set({ transactions: local, totalCount: local.length })
       }
     },
@@ -513,12 +563,16 @@ export const useTransactionStore = create<TransactionState>()(
 
       const catMap = Object.fromEntries(get().categories.map(c => [c.id, c]))
       const category = values.category_id ? catMap[values.category_id] : undefined
+      const txCurrency = values.currency || 'TWD'
+      const rates = getExchangeRates()
+      const txRate = rates[txCurrency] || DEFAULT_USD_RATES[txCurrency] || 1
 
       const newTx: Transaction = {
         id: crypto.randomUUID(),
         user_id: userId,
         amount_minor: toMinorUnits(values.amount),
-        currency: values.currency || 'TWD',
+        currency: txCurrency,
+        exchange_rate: txRate,
         type: values.type,
         category_id: values.category_id || null,
         category,
@@ -536,27 +590,7 @@ export const useTransactionStore = create<TransactionState>()(
         updated_at: new Date().toISOString(),
       }
 
-      // Try syncing with Supabase in background
-      try {
-        await supabase.from('transactions').insert({
-          id: newTx.id,
-          user_id: newTx.user_id,
-          amount_minor: newTx.amount_minor,
-          type: newTx.type,
-          category_id: newTx.category_id,
-          date: newTx.date,
-          time: newTx.time,
-          merchant: newTx.merchant,
-          description: newTx.description,
-          payment_method: newTx.payment_method,
-          tags: newTx.tags,
-          notes: newTx.notes,
-        })
-      } catch {
-        // Safe fallback
-      }
-
-      // Always save locally scoped to this user
+      // Always save locally first so it never disappears
       const currentList = get().transactions
       const updatedList = [newTx, ...currentList]
       saveLocalTransactions(updatedList, userId)
@@ -566,6 +600,53 @@ export const useTransactionStore = create<TransactionState>()(
         totalCount: updatedList.length,
         loading: false,
       })
+
+      // Sync with Supabase in background (only if valid authenticated user)
+      if (userId && userId !== 'guest' && userId !== 'local-user' && UUID_REGEX.test(userId)) {
+        const dbCategoryId = newTx.category_id && UUID_REGEX.test(newTx.category_id) ? newTx.category_id : null
+        const dbTags =
+          newTx.category_id && !dbCategoryId
+            ? [...newTx.tags, `cat:${newTx.category_id}`]
+            : newTx.tags
+
+        try {
+          const { error: insertErr } = await supabase.from('transactions').insert({
+            id: newTx.id,
+            user_id: newTx.user_id,
+            amount_minor: newTx.amount_minor,
+            currency: newTx.currency,
+            exchange_rate: newTx.exchange_rate,
+            type: newTx.type,
+            category_id: dbCategoryId,
+            date: newTx.date,
+            time: newTx.time,
+            merchant: newTx.merchant,
+            description: newTx.description,
+            payment_method: newTx.payment_method,
+            tags: dbTags,
+            notes: newTx.notes,
+          })
+          if (insertErr) {
+            // Fallback for pre-migration schema without currency/exchange_rate
+            await supabase.from('transactions').insert({
+              id: newTx.id,
+              user_id: newTx.user_id,
+              amount_minor: newTx.amount_minor,
+              type: newTx.type,
+              category_id: dbCategoryId,
+              date: newTx.date,
+              time: newTx.time,
+              merchant: newTx.merchant,
+              description: newTx.description,
+              payment_method: newTx.payment_method,
+              tags: dbTags,
+              notes: newTx.notes,
+            })
+          }
+        } catch {
+          // Safe fallback: local persistence already guaranteed
+        }
+      }
 
       return newTx
     },
@@ -671,9 +752,10 @@ export const useTransactionStore = create<TransactionState>()(
     },
 
     duplicateTransaction: async (tx) => {
-      const { user_id, amount_minor, type, category_id, merchant, description, payment_method, tags } = tx
+      const { user_id, amount_minor, currency, type, category_id, merchant, description, payment_method, tags } = tx
       return get().createTransaction(user_id, {
         amount: String(amount_minor / 100),
+        currency: currency || 'TWD',
         type,
         category_id: category_id || '',
         date: format(new Date(), 'yyyy-MM-dd'),

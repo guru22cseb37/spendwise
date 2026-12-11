@@ -11,6 +11,7 @@ import { TransactionItem } from '@/components/transactions/TransactionItem'
 import { QuickAddButton } from '@/components/transactions/QuickAddButton'
 import { Card, CardContent } from '@/components/ui/card'
 import { formatCurrency } from '@/lib/calculations'
+import { convertMinorUnits } from '@/lib/currency'
 import { exportCSV, exportPrintablePDFReport } from '@/lib/reports'
 
 export default function TransactionsPage() {
@@ -54,10 +55,10 @@ export default function TransactionsPage() {
 
   const totalExpensesMinor = displayedTransactions
     .filter(t => t.type === 'expense')
-    .reduce((sum, t) => sum + t.amount_minor, 0)
+    .reduce((sum, t) => sum + convertMinorUnits(t.amount_minor, t.currency || 'TWD', currency, t.date), 0)
   const totalIncomeMinor = displayedTransactions
     .filter(t => t.type === 'income')
-    .reduce((sum, t) => sum + t.amount_minor, 0)
+    .reduce((sum, t) => sum + convertMinorUnits(t.amount_minor, t.currency || 'TWD', currency, t.date), 0)
 
   const handleExportPDF = () => {
     exportPrintablePDFReport(

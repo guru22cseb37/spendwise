@@ -22,9 +22,11 @@ import { useAuthStore } from '@/stores/authStore'
 import { useTransactionStore } from '@/stores/transactionStore'
 import { useBudgetStore, BudgetFormData } from '@/stores/budgetStore'
 import { useUIStore } from '@/stores/uiStore'
+import { useCurrencyStore } from '@/stores/currencyStore'
+import { useRecurringStore, getMonthlyNormalizedMinor } from '@/stores/recurringStore'
 import { Budget, BudgetStatus, BudgetPeriod } from '@/types'
 import { computeBudgetStatus, formatCurrency, formatPercent } from '@/lib/calculations'
-import { convertAmount, formatDualCurrencyBadge } from '@/lib/currency'
+import { convertAmount, convertMinorUnits, formatDualCurrencyBadge } from '@/lib/currency'
 import { exportCSV, exportPrintablePDFReport } from '@/lib/reports'
 import { TransactionItem } from '@/components/transactions/TransactionItem'
 import { Button } from '@/components/ui/button'
@@ -70,6 +72,14 @@ export default function BudgetsPage() {
   const secondaryCurrency = currency === 'TWD' ? 'INR' : 'TWD'
 
   const { addToast } = useUIStore()
+  const { rates } = useCurrencyStore()
+  const {
+    recurring,
+    includeRecurringInBudget,
+    includeSubscriptionsInBudget,
+    setIncludeRecurringInBudget,
+    setIncludeSubscriptionsInBudget,
+  } = useRecurringStore()
 
   // Month-wise tracking state
   const [selectedDate, setSelectedDate] = useState(() => new Date())
@@ -78,10 +88,39 @@ export default function BudgetsPage() {
   const handleNextMonth = () => setSelectedDate(d => addMonths(d, 1))
   const handleCurrentMonth = () => setSelectedDate(new Date())
 
+  const recurringExpenseMinor = recurring
+    .filter(r => r.is_active && r.type === 'expense')
+    .reduce((sum, r) => sum + getMonthlyNormalizedMinor(r, currency), 0)
+
+  const subGroups: Record<string, { count: number; latestMinor: number; lastDate: string }> = {}
+  for (const tx of transactions) {
+    if (tx.type !== 'expense') continue
+    const key = (tx.merchant || tx.description || '').trim().toLowerCase()
+    if (!key) continue
+    const conv = convertMinorUnits(tx.amount_minor, tx.currency || 'TWD', currency, tx.date)
+    if (!subGroups[key]) subGroups[key] = { count: 0, latestMinor: conv, lastDate: tx.date }
+    subGroups[key].count += 1
+    if (tx.date > subGroups[key].lastDate) {
+      subGroups[key].lastDate = tx.date
+      subGroups[key].latestMinor = conv
+    }
+  }
+  const subscriptionsMinor = Object.values(subGroups)
+    .filter(g => g.count >= 2)
+    .reduce((s, g) => s + g.latestMinor, 0)
+
+  const committedExtrasMinor =
+    (includeRecurringInBudget ? recurringExpenseMinor : 0) +
+    (includeSubscriptionsInBudget ? subscriptionsMinor : 0)
+
   const monthPrefix = format(selectedDate, 'yyyy-MM')
   const monthTransactions = transactions.filter(t => t.date.startsWith(monthPrefix))
-  const monthExpenses = monthTransactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount_minor, 0)
-  const monthIncome = monthTransactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount_minor, 0)
+  const monthExpenses = monthTransactions
+    .filter(t => t.type === 'expense')
+    .reduce((s, t) => s + convertMinorUnits(t.amount_minor, t.currency || 'TWD', currency, t.date), 0)
+  const monthIncome = monthTransactions
+    .filter(t => t.type === 'income')
+    .reduce((s, t) => s + convertMinorUnits(t.amount_minor, t.currency || 'TWD', currency, t.date), 0)
   const selectedMonthName = format(selectedDate, 'MMMM yyyy')
 
   const handleDownloadMonthPDF = () => {
@@ -117,9 +156,17 @@ export default function BudgetsPage() {
   }, [user, fetchBudgets, fetchAllTransactions])
 
   useEffect(() => {
-    const statuses = budgets.map(b => computeBudgetStatus(b, transactions, selectedDate))
+    const statuses = budgets.map(b =>
+      computeBudgetStatus(
+        b,
+        transactions,
+        selectedDate,
+        currency,
+        b.period === 'monthly' ? committedExtrasMinor : 0
+      )
+    )
     setBudgetStatuses(statuses)
-  }, [budgets, transactions, selectedDate])
+  }, [budgets, transactions, selectedDate, currency, committedExtrasMinor, rates])
 
   const parsedAmount = parseFloat(amountStr) || 0
   const convertedAmount = parsedAmount > 0 ? convertAmount(parsedAmount, currency, secondaryCurrency) : 0
@@ -132,6 +179,7 @@ export default function BudgetsPage() {
     try {
       const data: BudgetFormData = {
         period,
+        currency,
         total_amount: parsedAmount,
         warn_threshold_pct: parseInt(warnThreshold, 10) || 75,
         alert_threshold_pct: parseInt(alertThreshold, 10) || 90,
@@ -144,7 +192,10 @@ export default function BudgetsPage() {
     }
   }
 
-  const totalBudgeted = budgets.reduce((sum, b) => sum + b.total_minor, 0)
+  const totalBudgeted = budgets.reduce(
+    (sum, b) => sum + convertMinorUnits(b.total_minor, b.currency || currency, currency),
+    0
+  )
   const totalSpent = budgetStatuses.reduce((sum, bs) => sum + bs.spent_minor, 0)
   const overallRemaining = Math.max(0, totalBudgeted - totalSpent)
 
@@ -198,6 +249,35 @@ export default function BudgetsPage() {
             Create Budget
           </Button>
         </div>
+      </div>
+
+      {/* Recurring & Subscriptions Budget Inclusion Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/60 px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center gap-5">
+          <label className="flex items-center gap-2 cursor-pointer select-none font-medium text-foreground">
+            <input
+              type="checkbox"
+              checked={includeRecurringInBudget}
+              onChange={(e) => setIncludeRecurringInBudget(e.target.checked)}
+              className="rounded border-border accent-emerald-600 h-4 w-4"
+            />
+            <span>Include Recurring Bills ({formatCurrency(recurringExpenseMinor, currency, locale)})</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer select-none font-medium text-foreground">
+            <input
+              type="checkbox"
+              checked={includeSubscriptionsInBudget}
+              onChange={(e) => setIncludeSubscriptionsInBudget(e.target.checked)}
+              className="rounded border-border accent-emerald-600 h-4 w-4"
+            />
+            <span>Include Subscriptions ({formatCurrency(subscriptionsMinor, currency, locale)})</span>
+          </label>
+        </div>
+        <span className="text-muted-foreground">
+          {includeRecurringInBudget || includeSubscriptionsInBudget
+            ? `Added ${formatCurrency(committedExtrasMinor, currency, locale)} to monthly budget usage`
+            : 'Recurring & subscriptions excluded from monthly budget'}
+        </span>
       </div>
 
       {/* Month-Wise Tracking & Export Toolbar */}

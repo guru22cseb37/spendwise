@@ -8,6 +8,8 @@ import { Download, FileText } from 'lucide-react'
 import { format, subMonths } from 'date-fns'
 import { useAuthStore } from '@/stores/authStore'
 import { useTransactionStore, formatCategoryName } from '@/stores/transactionStore'
+import { useCurrencyStore } from '@/stores/currencyStore'
+import { useRecurringStore, getMonthlyNormalizedMinor } from '@/stores/recurringStore'
 import {
   buildMonthlyFinancials,
   buildCategoryBreakdown,
@@ -19,7 +21,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { convertAmount } from '@/lib/currency'
+import { convertAmount, convertMinorUnits, getDirectRate, getRateHistoryForMonth } from '@/lib/currency'
 import { exportCSV, exportPrintablePDFReport } from '@/lib/reports'
 
 const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#f43f5e', '#8b5cf6', '#06b6d4', '#84cc16', '#ec4899']
@@ -27,10 +29,19 @@ const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#f43f5e', '#8b5cf6', '#06b6d4'
 export default function ReportsPage() {
   const { user, profile } = useAuthStore()
   const { transactions, fetchAllTransactions } = useTransactionStore()
+  const { rates, meta: rateMeta } = useCurrencyStore()
+  const {
+    recurring,
+    includeRecurringInBudget,
+    includeSubscriptionsInBudget,
+    setIncludeRecurringInBudget,
+    setIncludeSubscriptionsInBudget,
+  } = useRecurringStore()
   const [selectedMonth, setSelectedMonth] = useState<string>('all')
 
   const currency = profile?.currency || 'TWD'
-  const locale = profile?.locale || 'zh-TW'
+  const locale = profile?.locale || (currency === 'TWD' ? 'zh-TW' : 'en-IN')
+  const secondaryCurrency = currency === 'TWD' ? 'INR' : 'TWD'
 
   useEffect(() => {
     if (user) fetchAllTransactions(user.id)
@@ -51,20 +62,46 @@ export default function ReportsPage() {
     ? 'All Time'
     : format(new Date(`${selectedMonth}-01`), 'MMMM yyyy')
 
-  // Last 6 months data
+  const recurringExpenseMinor = recurring
+    .filter(r => r.is_active && r.type === 'expense')
+    .reduce((sum, r) => sum + getMonthlyNormalizedMinor(r, currency), 0)
+
+  const subGroups: Record<string, { count: number; latestMinor: number; lastDate: string }> = {}
+  for (const tx of transactions) {
+    if (tx.type !== 'expense') continue
+    const key = (tx.merchant || tx.description || '').trim().toLowerCase()
+    if (!key) continue
+    const conv = convertMinorUnits(tx.amount_minor, tx.currency || 'TWD', currency, tx.date)
+    if (!subGroups[key]) subGroups[key] = { count: 0, latestMinor: conv, lastDate: tx.date }
+    subGroups[key].count += 1
+    if (tx.date > subGroups[key].lastDate) {
+      subGroups[key].lastDate = tx.date
+      subGroups[key].latestMinor = conv
+    }
+  }
+  const subscriptionsMinor = Object.values(subGroups)
+    .filter(g => g.count >= 2)
+    .reduce((s, g) => s + g.latestMinor, 0)
+
+  const committedExtrasMinor =
+    (includeRecurringInBudget ? recurringExpenseMinor : 0) +
+    (includeSubscriptionsInBudget ? subscriptionsMinor : 0)
+
+  // Last 6 months data (currency-correlated + optional recurring/subscriptions)
   const monthlyData = Array.from({ length: 6 }, (_, i) => {
     const date = subMonths(now, 5 - i)
-    const mf = buildMonthlyFinancials(transactions, date.getFullYear(), date.getMonth())
+    const mf = buildMonthlyFinancials(transactions, date.getFullYear(), date.getMonth(), currency)
+    const extraExp = committedExtrasMinor
     return {
       month: format(date, 'MMM'),
       income: mf.total_income_minor / 100,
-      expenses: mf.total_expenses_minor / 100,
-      net: mf.net_minor / 100,
+      expenses: (mf.total_expenses_minor + extraExp) / 100,
+      net: (mf.total_income_minor - (mf.total_expenses_minor + extraExp)) / 100,
     }
   })
 
-  // Category breakdown for filtered month
-  const categoryData = buildCategoryBreakdown(filteredTransactions)
+  // Category breakdown for filtered month (currency-correlated)
+  const categoryData = buildCategoryBreakdown(filteredTransactions, currency)
     .slice(0, 8)
     .map(b => ({
       name: formatCategoryName(b.category.name, currency),
@@ -73,13 +110,31 @@ export default function ReportsPage() {
       percent: b.percent_of_expenses.toFixed(1),
     }))
 
+  // Daily exchange rates encountered in the selected period
+  const monthPrefixForRates = selectedMonth === 'all' ? format(now, 'yyyy-MM') : selectedMonth
+  const recordedRates = getRateHistoryForMonth(monthPrefixForRates, 'TWD', 'INR')
+  const txDatesInPeriod = Array.from(new Set(filteredTransactions.map(t => t.date))).sort().reverse()
+  const dailyRatesEncountered = txDatesInPeriod.map(date => {
+    const recorded = recordedRates.find(r => r.date === date)
+    const rate = recorded ? recorded.rate : getDirectRate('TWD', 'INR', date)
+    const dayTxCount = filteredTransactions.filter(t => t.date === date).length
+    return {
+      date,
+      rate,
+      isRecorded: Boolean(recorded),
+      dayTxCount,
+    }
+  })
+
   const handleExportPDF = () => {
     const income = filteredTransactions
       .filter(t => t.type === 'income')
-      .reduce((sum, t) => sum + t.amount_minor, 0)
-    const expense = filteredTransactions
-      .filter(t => t.type === 'expense')
-      .reduce((sum, t) => sum + t.amount_minor, 0)
+      .reduce((sum, t) => sum + convertMinorUnits(t.amount_minor, t.currency || 'TWD', currency, t.date), 0)
+    const expense =
+      filteredTransactions
+        .filter(t => t.type === 'expense')
+        .reduce((sum, t) => sum + convertMinorUnits(t.amount_minor, t.currency || 'TWD', currency, t.date), 0) +
+      committedExtrasMinor
 
     exportPrintablePDFReport(
       filteredTransactions,
@@ -125,6 +180,33 @@ export default function ReportsPage() {
             Export CSV
           </Button>
         </div>
+      </div>
+
+      {/* Recurring & Subscriptions Report Inclusion Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/60 px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center gap-5">
+          <label className="flex items-center gap-2 cursor-pointer select-none font-medium text-foreground">
+            <input
+              type="checkbox"
+              checked={includeRecurringInBudget}
+              onChange={(e) => setIncludeRecurringInBudget(e.target.checked)}
+              className="rounded border-border accent-emerald-600 h-4 w-4"
+            />
+            <span>Include Recurring Bills ({formatCurrency(recurringExpenseMinor, currency, locale)})</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer select-none font-medium text-foreground">
+            <input
+              type="checkbox"
+              checked={includeSubscriptionsInBudget}
+              onChange={(e) => setIncludeSubscriptionsInBudget(e.target.checked)}
+              className="rounded border-border accent-emerald-600 h-4 w-4"
+            />
+            <span>Include Subscriptions ({formatCurrency(subscriptionsMinor, currency, locale)})</span>
+          </label>
+        </div>
+        <span className="text-muted-foreground">
+          Live Rate ({rateMeta.lastUpdatedDate}): 1 NT$ = ₹{((rates['INR'] || 86.2) / (rates['TWD'] || 32.5)).toFixed(2)}
+        </span>
       </div>
 
       {/* Month Selection Bar */}
@@ -334,6 +416,43 @@ export default function ReportsPage() {
               </Card>
             </motion.div>
           </div>
+
+          {/* Daily Exchange Rates Encountered in Report Period */}
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Daily Exchange Rates Encountered ({selectedMonthLabel})</CardTitle>
+                <CardDescription>
+                  Each day&apos;s TWD ↔ INR rate used in your {currency} ({secondaryCurrency} equivalent) report calculations.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {dailyRatesEncountered.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No daily transactions in this period.</p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                    {dailyRatesEncountered.slice(0, 18).map((item) => (
+                      <div
+                        key={item.date}
+                        className="rounded-xl border border-border/70 bg-background/50 p-2.5 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between text-muted-foreground">
+                          <span className="font-medium">{item.date}</span>
+                          <span className="text-[10px]">{item.dayTxCount} tx</span>
+                        </div>
+                        <p className="font-semibold text-foreground tabular-nums">
+                          1 NT$ = ₹{item.rate.toFixed(2)}
+                        </p>
+                        <p className="text-[10px] text-emerald-500">
+                          {item.isRecorded ? 'Daily snapshot' : 'Live rate'}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
         </>
       )}
     </div>

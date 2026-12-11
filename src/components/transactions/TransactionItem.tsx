@@ -25,8 +25,13 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
   const { showConfirm, addToast } = useUIStore()
   const [editOpen, setEditOpen] = useState(false)
 
-  const currency = profile?.currency || 'INR'
-  const locale = profile?.locale || 'en-IN'
+  const currency = profile?.currency || 'TWD'
+  const txCurrency = transaction.currency || currency
+  const txLocale = txCurrency === 'TWD' ? 'zh-TW' : txCurrency === 'INR' ? 'en-IN' : 'en-US'
+  const secondaryCurrency = txCurrency === 'TWD' ? 'INR' : 'TWD'
+  const convertedMinor = Math.round(
+    fromMinorUnits(transaction.amount_minor) * getDirectRate(txCurrency, secondaryCurrency, transaction.date) * 100
+  )
 
   const sign = transactionTypeSign(transaction.type)
   const isIncome = transaction.type === 'income'
@@ -119,16 +124,10 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
               'text-base font-bold tabular-nums tracking-tight',
               isIncome ? 'text-emerald-400' : isTransfer ? 'text-blue-400' : 'text-foreground'
             )}>
-              {sign}{formatCurrency(transaction.amount_minor, currency, locale)}
+              {sign}{formatCurrency(transaction.amount_minor, txCurrency, txLocale)}
             </p>
             <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
-              {currency === 'TWD' ? (
-                <span>≈ ₹{(fromMinorUnits(transaction.amount_minor) * getDirectRate('TWD', 'INR')).toFixed(0)}</span>
-              ) : currency === 'INR' ? (
-                <span>≈ NT$ {Math.round(fromMinorUnits(transaction.amount_minor) * getDirectRate('INR', 'TWD'))}</span>
-              ) : (
-                <span>≈ NT$ {Math.round(fromMinorUnits(transaction.amount_minor) * getDirectRate(currency, 'TWD'))}</span>
-              )}
+              <span>≈ {formatCurrency(convertedMinor, secondaryCurrency, secondaryCurrency === 'TWD' ? 'zh-TW' : 'en-IN')}</span>
             </p>
           </div>
         </div>
@@ -154,16 +153,10 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
               'text-sm font-bold tabular-nums',
               isIncome ? 'text-emerald-400' : isTransfer ? 'text-blue-400' : 'text-foreground'
             )}>
-              {sign}{formatCurrency(transaction.amount_minor, currency, locale)}
+              {sign}{formatCurrency(transaction.amount_minor, txCurrency, txLocale)}
             </p>
             <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
-              {currency === 'TWD' ? (
-                <span>≈ ₹{(fromMinorUnits(transaction.amount_minor) * getDirectRate('TWD', 'INR')).toFixed(0)}</span>
-              ) : currency === 'INR' ? (
-                <span>≈ NT$ {Math.round(fromMinorUnits(transaction.amount_minor) * getDirectRate('INR', 'TWD'))}</span>
-              ) : (
-                <span>≈ NT$ {Math.round(fromMinorUnits(transaction.amount_minor) * getDirectRate(currency, 'TWD'))}</span>
-              )}
+              <span>≈ {formatCurrency(convertedMinor, secondaryCurrency, secondaryCurrency === 'TWD' ? 'zh-TW' : 'en-IN')}</span>
             </p>
           </div>
 

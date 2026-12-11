@@ -72,6 +72,7 @@ export interface Transaction {
   user_id: string;
   amount_minor: number;        // always positive; type determines direction
   currency?: string;           // ISO 4217, e.g. "TWD", "INR"
+  exchange_rate?: number;      // Optional USD-based or snapshot rate on tx.date
   original_amount_minor?: number;
   original_currency?: string;
   type: TransactionType;
@@ -135,6 +136,7 @@ export interface Budget {
   id: string;
   user_id: string;
   period: BudgetPeriod;
+  currency?: string;          // ISO 4217 currency the budget was set in
   total_minor: number;
   start_date: string;
   end_date: string | null;    // null for monthly/weekly (computed)
@@ -187,6 +189,7 @@ export interface RecurringTransaction {
   id: string;
   user_id: string;
   amount_minor: number;
+  currency?: string;
   type: TransactionType;
   category_id: string | null;
   category?: Category;

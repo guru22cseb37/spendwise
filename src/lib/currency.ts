@@ -70,6 +70,24 @@ export const DEFAULT_USD_RATES: Record<string, number> = {
 }
 
 const RATES_STORAGE_KEY = 'spendwise_currency_rates_v1'
+const RATES_META_KEY = 'spendwise_currency_meta_v1'
+const DAILY_HISTORY_KEY = 'spendwise_daily_rates_history_v1'
+
+export interface RateMeta {
+  lastUpdatedDate: string // YYYY-MM-DD
+  lastFetchedAt: string   // ISO timestamp
+  source: 'live' | 'manual' | 'fallback'
+}
+
+export type DailyRateSnapshot = Record<string, number> // currency -> rate per 1 USD
+
+export function getTodayISO(): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
 
 export function getExchangeRates(): Record<string, number> {
   try {
@@ -83,20 +101,178 @@ export function getExchangeRates(): Record<string, number> {
   return { ...DEFAULT_USD_RATES }
 }
 
-export function saveExchangeRates(rates: Record<string, number>): void {
+export function saveExchangeRates(
+  rates: Record<string, number>,
+  source: RateMeta['source'] = 'manual',
+  dateStr: string = getTodayISO()
+): void {
   try {
-    localStorage.setItem(RATES_STORAGE_KEY, JSON.stringify(rates))
+    const merged = { ...DEFAULT_USD_RATES, ...rates, USD: 1 }
+    localStorage.setItem(RATES_STORAGE_KEY, JSON.stringify(merged))
+    const meta: RateMeta = {
+      lastUpdatedDate: dateStr,
+      lastFetchedAt: new Date().toISOString(),
+      source,
+    }
+    localStorage.setItem(RATES_META_KEY, JSON.stringify(meta))
+    saveDailyRateSnapshot(dateStr, merged)
   } catch (err) {
     console.error('Failed to save exchange rates', err)
   }
 }
 
+export function getRateMeta(): RateMeta {
+  try {
+    const raw = localStorage.getItem(RATES_META_KEY)
+    if (raw) return JSON.parse(raw)
+  } catch {}
+  return {
+    lastUpdatedDate: getTodayISO(),
+    lastFetchedAt: '',
+    source: 'fallback',
+  }
+}
+
+export function getDailyRateHistory(): Record<string, DailyRateSnapshot> {
+  try {
+    const raw = localStorage.getItem(DAILY_HISTORY_KEY)
+    if (raw) return JSON.parse(raw)
+  } catch {}
+  return {}
+}
+
+export function saveDailyRateSnapshot(dateStr: string, rates: Record<string, number>): void {
+  try {
+    const history = getDailyRateHistory()
+    // Keep only supported currencies for lightweight storage
+    const compact: DailyRateSnapshot = {
+      TWD: Number((rates.TWD || DEFAULT_USD_RATES.TWD).toFixed(4)),
+      INR: Number((rates.INR || DEFAULT_USD_RATES.INR).toFixed(4)),
+      EUR: Number((rates.EUR || DEFAULT_USD_RATES.EUR).toFixed(4)),
+      GBP: Number((rates.GBP || DEFAULT_USD_RATES.GBP).toFixed(4)),
+    }
+    history[dateStr] = compact
+    // Trim to most recent 365 days to keep storage lightweight
+    const keys = Object.keys(history).sort()
+    if (keys.length > 365) {
+      for (const oldKey of keys.slice(0, keys.length - 365)) {
+        delete history[oldKey]
+      }
+    }
+    localStorage.setItem(DAILY_HISTORY_KEY, JSON.stringify(history))
+  } catch {}
+}
+
+export function getRateHistoryForMonth(
+  monthPrefix: string,
+  fromCurrency = 'TWD',
+  toCurrency = 'INR'
+): Array<{ date: string; rate: number; twdUsd?: number; inrUsd?: number }> {
+  const history = getDailyRateHistory()
+  return Object.keys(history)
+    .filter((d) => d.startsWith(monthPrefix))
+    .sort()
+    .map((date) => {
+      const snap = history[date]
+      const fromRate = fromCurrency === 'USD' ? 1 : (snap[fromCurrency] || DEFAULT_USD_RATES[fromCurrency] || 1)
+      const toRate = toCurrency === 'USD' ? 1 : (snap[toCurrency] || DEFAULT_USD_RATES[toCurrency] || 1)
+      return {
+        date,
+        rate: toRate / fromRate,
+        twdUsd: snap.TWD,
+        inrUsd: snap.INR,
+      }
+    })
+}
+
+/**
+ * Fetch live daily exchange rates from online APIs.
+ * Updates localStorage and daily history for today's date.
+ */
+export async function fetchLiveExchangeRates(force = false): Promise<{
+  rates: Record<string, number>
+  meta: RateMeta
+  updated: boolean
+}> {
+  const today = getTodayISO()
+  const existingMeta = getRateMeta()
+
+  // If already fetched live today and not forced (and within 1 hour), return cached live rates
+  if (
+    !force &&
+    existingMeta.source === 'live' &&
+    existingMeta.lastUpdatedDate === today &&
+    existingMeta.lastFetchedAt
+  ) {
+    const ageMs = Date.now() - new Date(existingMeta.lastFetchedAt).getTime()
+    if (ageMs < 60 * 60 * 1000) {
+      return { rates: getExchangeRates(), meta: existingMeta, updated: false }
+    }
+  }
+
+  const extractRates = (rawRates: Record<string, number>): Record<string, number> => ({
+    USD: 1.0,
+    TWD: Number(rawRates.TWD || rawRates.twd || DEFAULT_USD_RATES.TWD),
+    INR: Number(rawRates.INR || rawRates.inr || DEFAULT_USD_RATES.INR),
+    EUR: Number(rawRates.EUR || rawRates.eur || DEFAULT_USD_RATES.EUR),
+    GBP: Number(rawRates.GBP || rawRates.gbp || DEFAULT_USD_RATES.GBP),
+  })
+
+  // Primary: open.er-api.com (free, CORS-enabled, supports TWD & INR)
+  try {
+    const res = await fetch('https://open.er-api.com/v6/latest/USD', { cache: 'no-store' })
+    if (res.ok) {
+      const json = await res.json()
+      if (json?.rates?.TWD && json?.rates?.INR) {
+        const nextRates = extractRates(json.rates)
+        saveExchangeRates(nextRates, 'live', today)
+        return { rates: nextRates, meta: getRateMeta(), updated: true }
+      }
+    }
+  } catch {
+    // Try secondary fallback
+  }
+
+  // Secondary: fawazahmed0 currency-api on jsDelivr
+  try {
+    const res = await fetch(
+      'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json',
+      { cache: 'no-store' }
+    )
+    if (res.ok) {
+      const json = await res.json()
+      if (json?.usd?.twd && json?.usd?.inr) {
+        const nextRates = extractRates(json.usd)
+        saveExchangeRates(nextRates, 'live', today)
+        return { rates: nextRates, meta: getRateMeta(), updated: true }
+      }
+    }
+  } catch {
+    // Fallback to stored/default rates
+  }
+
+  return { rates: getExchangeRates(), meta: existingMeta, updated: false }
+}
+
 /**
  * Get direct exchange rate from baseCurrency to targetCurrency.
- * E.g., getRate('TWD', 'INR') returns ~2.65
+ * If dateStr is provided and we have a historical rate for that date, uses that date's rate!
  */
-export function getDirectRate(fromCurrency: string, toCurrency: string): number {
-  if (fromCurrency === toCurrency) return 1
+export function getDirectRate(fromCurrency: string, toCurrency: string, dateStr?: string): number {
+  if (!fromCurrency || !toCurrency || fromCurrency === toCurrency) return 1
+
+  if (dateStr) {
+    const history = getDailyRateHistory()
+    const snap = history[dateStr]
+    if (snap) {
+      const fromUsd = fromCurrency === 'USD' ? 1 : snap[fromCurrency]
+      const toUsd = toCurrency === 'USD' ? 1 : snap[toCurrency]
+      if (fromUsd && toUsd) {
+        return toUsd / fromUsd
+      }
+    }
+  }
+
   const rates = getExchangeRates()
   const fromUsdRate = rates[fromCurrency] || DEFAULT_USD_RATES[fromCurrency] || 1
   const toUsdRate = rates[toCurrency] || DEFAULT_USD_RATES[toCurrency] || 1
@@ -107,15 +283,18 @@ export function getDirectRate(fromCurrency: string, toCurrency: string): number 
 }
 
 /**
- * Convert minor units from one currency to another minor units.
+ * Convert minor units from one currency to another minor units (optionally using a specific date's rate).
  */
 export function convertMinorUnits(
   minorAmount: number,
   fromCurrency: string,
-  toCurrency: string
+  toCurrency: string,
+  dateStr?: string
 ): number {
-  if (fromCurrency === toCurrency || minorAmount === 0) return minorAmount
-  const rate = getDirectRate(fromCurrency, toCurrency)
+  if (!fromCurrency || !toCurrency || fromCurrency === toCurrency || minorAmount === 0) {
+    return minorAmount
+  }
+  const rate = getDirectRate(fromCurrency, toCurrency, dateStr)
   return Math.round(minorAmount * rate)
 }
 

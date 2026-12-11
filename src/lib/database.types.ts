@@ -94,6 +94,8 @@ export interface Database {
           id: string
           user_id: string
           amount_minor: number
+          currency: string
+          exchange_rate: number | null
           type: string
           category_id: string | null
           date: string
@@ -113,6 +115,8 @@ export interface Database {
           id?: string
           user_id: string
           amount_minor: number
+          currency?: string
+          exchange_rate?: number | null
           type: string
           category_id?: string | null
           date: string
@@ -130,6 +134,8 @@ export interface Database {
         }
         Update: {
           amount_minor?: number
+          currency?: string
+          exchange_rate?: number | null
           type?: string
           category_id?: string | null
           date?: string
@@ -149,6 +155,8 @@ export interface Database {
           id: string
           user_id: string
           period: string
+          currency: string
+          include_recurring: boolean
           total_minor: number
           start_date: string
           end_date: string | null
@@ -161,6 +169,8 @@ export interface Database {
           id?: string
           user_id: string
           period?: string
+          currency?: string
+          include_recurring?: boolean
           total_minor: number
           start_date: string
           end_date?: string | null
@@ -171,6 +181,8 @@ export interface Database {
         }
         Update: {
           period?: string
+          currency?: string
+          include_recurring?: boolean
           total_minor?: number
           start_date?: string
           end_date?: string | null
@@ -224,6 +236,8 @@ export interface Database {
           id: string
           user_id: string
           amount_minor: number
+          currency: string
+          exchange_rate: number | null
           type: string
           category_id: string | null
           merchant: string
@@ -241,6 +255,8 @@ export interface Database {
           id?: string
           user_id: string
           amount_minor: number
+          currency?: string
+          exchange_rate?: number | null
           type: string
           category_id?: string | null
           merchant?: string
@@ -256,6 +272,8 @@ export interface Database {
         }
         Update: {
           amount_minor?: number
+          currency?: string
+          exchange_rate?: number | null
           type?: string
           category_id?: string | null
           merchant?: string
@@ -297,6 +315,69 @@ export interface Database {
         Update: {
           dismissed?: boolean
           helpful?: boolean | null
+        }
+      }
+      work_logs: {
+        Relationships: []
+        Row: {
+          id: string
+          user_id: string
+          job_name: string
+          employer_name: string | null
+          employment_type: string
+          amount_minor: number
+          hourly_rate_minor: number | null
+          hours_worked: number | null
+          currency: string
+          payment_type: string
+          work_date: string
+          start_time: string | null
+          end_time: string | null
+          received_date: string | null
+          status: string
+          payment_method: string
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          job_name: string
+          employer_name?: string | null
+          employment_type?: string
+          amount_minor: number
+          hourly_rate_minor?: number | null
+          hours_worked?: number | null
+          currency?: string
+          payment_type?: string
+          work_date: string
+          start_time?: string | null
+          end_time?: string | null
+          received_date?: string | null
+          status?: string
+          payment_method?: string
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          job_name?: string
+          employer_name?: string | null
+          employment_type?: string
+          amount_minor?: number
+          hourly_rate_minor?: number | null
+          hours_worked?: number | null
+          currency?: string
+          payment_type?: string
+          work_date?: string
+          start_time?: string | null
+          end_time?: string | null
+          received_date?: string | null
+          status?: string
+          payment_method?: string
+          notes?: string | null
+          updated_at?: string
         }
       }
     }

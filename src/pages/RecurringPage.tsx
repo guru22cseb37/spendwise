@@ -15,6 +15,8 @@ import {
 import { format, parseISO, addMonths } from 'date-fns'
 import { useAuthStore } from '@/stores/authStore'
 import { useTransactionStore } from '@/stores/transactionStore'
+import { useRecurringStore, getMonthlyNormalizedMinor } from '@/stores/recurringStore'
+import { useCurrencyStore } from '@/stores/currencyStore'
 import { RecurringTransaction, RecurringFrequency, TransactionType, PaymentMethod } from '@/types'
 import { formatCurrency } from '@/lib/calculations'
 import { convertAmount } from '@/lib/currency'
@@ -135,9 +137,19 @@ function persistRecurring(items: RecurringTransaction[]) {
 export default function RecurringPage() {
   const { user, profile } = useAuthStore()
   const { categories } = useTransactionStore()
+  const {
+    recurring,
+    includeRecurringInBudget,
+    setIncludeRecurringInBudget,
+    addRecurring,
+    toggleActive: storeToggleActive,
+    deleteRecurring: storeDeleteRecurring,
+    clearAll: storeClearAll,
+    resetDefaults: storeResetDefaults,
+  } = useRecurringStore()
+  const { rates } = useCurrencyStore()
 
-  const [recurring, setRecurring] = useState<RecurringTransaction[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
 
@@ -155,13 +167,6 @@ export default function RecurringPage() {
   const locale = profile?.locale || (currency === 'TWD' ? 'zh-TW' : 'en-IN')
   const secondaryCurrency = currency === 'TWD' ? 'INR' : 'TWD'
 
-  useEffect(() => {
-    const uid = user?.id || 'local-user'
-    const items = getInitialRecurring(uid)
-    setRecurring(items)
-    setLoading(false)
-  }, [user])
-
   const parsedAmount = parseFloat(amountStr) || 0
   const convertedAmount = parsedAmount > 0 ? convertAmount(parsedAmount, currency, secondaryCurrency) : 0
 
@@ -170,108 +175,23 @@ export default function RecurringPage() {
 
   const totalMonthlyCommitment = active
     .filter(r => r.type === 'expense')
-    .reduce((sum, r) => {
-      if (r.frequency === 'monthly') return sum + r.amount_minor
-      if (r.frequency === 'weekly') return sum + (r.amount_minor * 52) / 12
-      if (r.frequency === 'yearly') return sum + Math.round(r.amount_minor / 12)
-      if (r.frequency === 'daily') return sum + r.amount_minor * 30
-      return sum
-    }, 0)
+    .reduce((sum, r) => sum + getMonthlyNormalizedMinor(r, currency), 0)
 
-  const toggleActive = (id: string, currentActive: boolean) => {
-    const updated = recurring.map(r => (r.id === id ? { ...r, is_active: !currentActive } : r))
-    setRecurring(updated)
-    persistRecurring(updated)
+  const toggleActive = (id: string, _currentActive: boolean) => {
+    storeToggleActive(id)
   }
 
   const handleDelete = (id: string) => {
-    const updated = recurring.filter(r => r.id !== id)
-    setRecurring(updated)
-    persistRecurring(updated)
+    storeDeleteRecurring(id)
     setDeleteId(null)
   }
 
   const handleClearAll = () => {
-    setRecurring([])
-    persistRecurring([])
+    storeClearAll()
   }
 
   const handleResetDefaults = () => {
-    const now = new Date()
-    const nextMonth = addMonths(now, 1)
-    const dueDateStr = format(nextMonth, 'yyyy-MM-05')
-    const defaults: RecurringTransaction[] = [
-      {
-        id: 'rec-rent-taipei',
-        user_id: user?.id || 'local-user',
-        merchant: 'Taipei Studio Rent (房租)',
-        description: 'Monthly apartment rent via Taiwan ATM transfer',
-        amount_minor: 1400000,
-        type: 'expense',
-        category_id: 'c-housing',
-        payment_method: 'bank_transfer',
-        frequency: 'monthly',
-        start_date: format(now, 'yyyy-MM-01'),
-        end_date: null,
-        next_due_date: dueDateStr,
-        is_active: true,
-        last_generated_date: null,
-        created_at: now.toISOString(),
-      },
-      {
-        id: 'rec-tpass-1200',
-        user_id: user?.id || 'local-user',
-        merchant: 'TPASS 1200 Commuter Pass (基北北桃)',
-        description: 'Unlimited Taiwan MRT, Bus, Light Rail, TRA',
-        amount_minor: 120000,
-        type: 'expense',
-        category_id: 'c-transport',
-        payment_method: 'easycard',
-        frequency: 'monthly',
-        start_date: format(now, 'yyyy-MM-01'),
-        end_date: null,
-        next_due_date: dueDateStr,
-        is_active: true,
-        last_generated_date: null,
-        created_at: now.toISOString(),
-      },
-      {
-        id: 'rec-cht-5g',
-        user_id: user?.id || 'local-user',
-        merchant: 'Chunghwa Telecom 5G (中華電信)',
-        description: 'Unlimited 5G Mobile Plan in Taiwan',
-        amount_minor: 59900,
-        type: 'expense',
-        category_id: 'c-utilities',
-        payment_method: 'credit_card',
-        frequency: 'monthly',
-        start_date: format(now, 'yyyy-MM-01'),
-        end_date: null,
-        next_due_date: dueDateStr,
-        is_active: true,
-        last_generated_date: null,
-        created_at: now.toISOString(),
-      },
-      {
-        id: 'rec-salary-stipend',
-        user_id: user?.id || 'local-user',
-        merchant: 'Monthly Taiwan Stipend / Salary',
-        description: 'Direct deposit into Post Office / Bank',
-        amount_minor: 3800000,
-        type: 'income',
-        category_id: 'c-salary',
-        payment_method: 'bank_transfer',
-        frequency: 'monthly',
-        start_date: format(now, 'yyyy-MM-01'),
-        end_date: null,
-        next_due_date: dueDateStr,
-        is_active: true,
-        last_generated_date: null,
-        created_at: now.toISOString(),
-      },
-    ]
-    setRecurring(defaults)
-    persistRecurring(defaults)
+    storeResetDefaults(user?.id || 'local-user')
   }
 
   const handleCreateRecurring = (e: React.FormEvent) => {
@@ -287,6 +207,7 @@ export default function RecurringPage() {
         merchant: merchant.trim(),
         description: description.trim() || `${frequency} ${type}`,
         amount_minor: Math.round(parsedAmount * 100),
+        currency,
         type,
         category_id: null,
         payment_method: paymentMethod,
@@ -299,9 +220,7 @@ export default function RecurringPage() {
         created_at: now.toISOString(),
       }
 
-      const updated = [newItem, ...recurring]
-      setRecurring(updated)
-      persistRecurring(updated)
+      addRecurring(newItem)
 
       // Reset form
       setMerchant('')
@@ -328,6 +247,15 @@ export default function RecurringPage() {
           <p className="text-sm text-muted-foreground mt-0.5">
             Keep track of monthly rent, TPASS transit, telecom, utilities, and recurring income.
           </p>
+          <label className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={includeRecurringInBudget}
+              onChange={(e) => setIncludeRecurringInBudget(e.target.checked)}
+              className="rounded border-border accent-emerald-600 h-4 w-4"
+            />
+            <span>Include active recurring bills in Monthly Budget &amp; Reports</span>
+          </label>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

@@ -2,6 +2,7 @@ import { useEffect, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
+import { useCurrencyStore } from '@/stores/currencyStore'
 import { supabase } from '@/lib/supabase'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingScreen } from '@/components/layout/LoadingScreen'
@@ -33,8 +34,10 @@ function App() {
     setTheme(theme)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Initialize Supabase auth session
+  // Initialize Supabase auth session & refresh live daily exchange rates
   useEffect(() => {
+    useCurrencyStore.getState().refreshRates(false)
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session as any)
       if (session?.user?.id) {
@@ -47,6 +50,7 @@ function App() {
       setSession(session as any)
       if (session?.user?.id) {
         fetchProfile(session.user.id)
+        useCurrencyStore.getState().refreshRates(true)
       }
       useAuthStore.setState({ loading: false, initialized: true })
     })

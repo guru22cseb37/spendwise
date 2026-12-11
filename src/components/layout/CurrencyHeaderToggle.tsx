@@ -3,25 +3,27 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowRightLeft, RefreshCw, Check, Sparkles } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
-import { getDirectRate, getExchangeRates, saveExchangeRates } from '@/lib/currency'
+import { useCurrencyStore } from '@/stores/currencyStore'
+import { getDirectRate } from '@/lib/currency'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
 export function CurrencyHeaderToggle() {
   const { profile, updateProfile } = useAuthStore()
   const { addToast } = useUIStore()
+  const { rates, meta, isFetching, refreshRates, setCustomRates } = useCurrencyStore()
   const [openModal, setOpenModal] = useState(false)
 
   // Current primary currency
   const currentCurrency = profile?.currency || 'TWD'
   const isTWD = currentCurrency === 'TWD'
 
+  const twdToInrRate = (rates['INR'] || 86.2) / (rates['TWD'] || 32.5)
+
   // Calculator states
   const [calcTwd, setCalcTwd] = useState('1000')
-  const [calcInr, setCalcInr] = useState('2650')
-  const [customRate, setCustomRate] = useState(getDirectRate('TWD', 'INR').toFixed(2))
-
-  const twdToInrRate = getDirectRate('TWD', 'INR')
+  const [calcInr, setCalcInr] = useState(() => String(Math.round(1000 * twdToInrRate)))
+  const [customRate, setCustomRate] = useState(() => twdToInrRate.toFixed(2))
 
   const toggleCurrency = async () => {
     const nextCurrency = isTWD ? 'INR' : 'TWD'
@@ -60,18 +62,28 @@ export function CurrencyHeaderToggle() {
     setCustomRate(newRateStr)
     const newRate = parseFloat(newRateStr)
     if (newRate > 0) {
-      // 1 TWD = newRate INR
-      // In base rates (USD), let's keep USD=32.5 TWD => INR = 32.5 * newRate
-      const currentRates = getExchangeRates()
-      const twdRate = currentRates['TWD'] || 32.5
+      const twdRate = rates['TWD'] || 32.5
       const newInrRate = twdRate * newRate
-      saveExchangeRates({
-        ...currentRates,
+      setCustomRates({
+        ...rates,
         INR: newInrRate,
       })
       const numTwd = parseFloat(calcTwd) || 0
       setCalcInr((numTwd * newRate).toFixed(0))
     }
+  }
+
+  const handleFetchOnlineRates = async () => {
+    const updated = await refreshRates(true)
+    const freshRate = getDirectRate('TWD', 'INR')
+    setCustomRate(freshRate.toFixed(2))
+    setCalcInr(String(Math.round((parseFloat(calcTwd) || 0) * freshRate)))
+    addToast({
+      title: updated ? 'Live Exchange Rates Updated' : 'Rates Checked',
+      description: `1 NT$ = ₹${freshRate.toFixed(2)} (${meta.lastUpdatedDate})`,
+      variant: updated ? 'success' : 'default',
+      duration: 2500,
+    })
   }
 
   return (
@@ -185,7 +197,19 @@ export function CurrencyHeaderToggle() {
               {/* Exchange rate controls */}
               <div className="p-3 rounded-xl bg-accent/40 border border-border/60 space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">Exchange Rate:</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground">Rate ({meta.source === 'live' ? `Live ${meta.lastUpdatedDate}` : meta.source}):</span>
+                    <button
+                      type="button"
+                      onClick={handleFetchOnlineRates}
+                      disabled={isFetching}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline disabled:opacity-50"
+                      title="Fetch latest online exchange rate"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${isFetching ? 'animate-spin' : ''}`} />
+                      Sync
+                    </button>
+                  </div>
                   <div className="flex items-center gap-1.5">
                     <span className="font-semibold text-foreground">1 NT$ =</span>
                     <input

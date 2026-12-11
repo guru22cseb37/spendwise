@@ -40,6 +40,7 @@ import {
   isAfter,
   isWithinInterval,
 } from 'date-fns'
+import { convertMinorUnits } from '@/lib/currency'
 
 // ============================================================
 // BASIC CONVERSIONS
@@ -193,23 +194,29 @@ export function getMonthTransactions(
   return filterByDateRange(transactions, start, end)
 }
 
-/** Calculate total income for a set of transactions */
-export function totalIncome(transactions: Transaction[]): number {
+/** Calculate total income for a set of transactions (optionally converted to targetCurrency) */
+export function totalIncome(transactions: Transaction[], targetCurrency?: string): number {
   return transactions
     .filter(tx => tx.type === 'income')
-    .reduce((sum, tx) => sum + tx.amount_minor, 0)
+    .reduce((sum, tx) => {
+      if (!targetCurrency) return sum + tx.amount_minor
+      return sum + convertMinorUnits(tx.amount_minor, tx.currency || 'TWD', targetCurrency, tx.date)
+    }, 0)
 }
 
-/** Calculate total expenses for a set of transactions */
-export function totalExpenses(transactions: Transaction[]): number {
+/** Calculate total expenses for a set of transactions (optionally converted to targetCurrency) */
+export function totalExpenses(transactions: Transaction[], targetCurrency?: string): number {
   return transactions
     .filter(tx => tx.type === 'expense')
-    .reduce((sum, tx) => sum + tx.amount_minor, 0)
+    .reduce((sum, tx) => {
+      if (!targetCurrency) return sum + tx.amount_minor
+      return sum + convertMinorUnits(tx.amount_minor, tx.currency || 'TWD', targetCurrency, tx.date)
+    }, 0)
 }
 
 /** Calculate net (income - expenses); transfers excluded */
-export function netAmount(transactions: Transaction[]): number {
-  return totalIncome(transactions) - totalExpenses(transactions)
+export function netAmount(transactions: Transaction[], targetCurrency?: string): number {
+  return totalIncome(transactions, targetCurrency) - totalExpenses(transactions, targetCurrency)
 }
 
 /** Calculate savings rate as percentage */
@@ -231,11 +238,12 @@ export function computeBalance(
 export function buildMonthlyFinancials(
   transactions: Transaction[],
   year: number,
-  month: number
+  month: number,
+  targetCurrency?: string
 ): MonthlyFinancials {
   const txs = getMonthTransactions(transactions, year, month)
-  const income = totalIncome(txs)
-  const expenses = totalExpenses(txs)
+  const income = totalIncome(txs, targetCurrency)
+  const expenses = totalExpenses(txs, targetCurrency)
   return {
     year,
     month,
@@ -249,23 +257,27 @@ export function buildMonthlyFinancials(
 
 /** Build category breakdown for a given period */
 export function buildCategoryBreakdown(
-  transactions: Transaction[]
+  transactions: Transaction[],
+  targetCurrency?: string
 ): CategoryBreakdown[] {
   const expenses = transactions.filter(tx => tx.type === 'expense')
-  const totalExp = totalExpenses(expenses)
+  const totalExp = totalExpenses(expenses, targetCurrency)
 
   const map = new Map<string, { category: Transaction['category']; total: number; count: number }>()
 
   for (const tx of expenses) {
     const catId = tx.category_id || 'uncategorized'
+    const amt = targetCurrency
+      ? convertMinorUnits(tx.amount_minor, tx.currency || 'TWD', targetCurrency, tx.date)
+      : tx.amount_minor
     const existing = map.get(catId)
     if (existing) {
-      existing.total += tx.amount_minor
+      existing.total += amt
       existing.count += 1
     } else {
       map.set(catId, {
         category: tx.category,
-        total: tx.amount_minor,
+        total: amt,
         count: 1,
       })
     }
@@ -319,7 +331,9 @@ export function buildDailySpending(
 export function computeBudgetStatus(
   budget: Budget,
   transactions: Transaction[],
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  targetCurrency?: string,
+  extraCommittedMinor = 0
 ): BudgetStatus {
   const ref = referenceDate
   let from: Date
@@ -336,13 +350,19 @@ export function computeBudgetStatus(
     to = budget.end_date ? parseISO(budget.end_date) : endOfMonth(ref)
   }
 
+  const displayCurrency = targetCurrency || budget.currency || 'TWD'
+  const budgetTotal = convertMinorUnits(
+    budget.total_minor,
+    budget.currency || displayCurrency,
+    displayCurrency
+  )
   const periodTxs = filterByDateRange(transactions, from, to)
-  const spent = totalExpenses(periodTxs)
-  const remaining = Math.max(0, budget.total_minor - spent)
-  const pct = budget.total_minor > 0 ? (spent / budget.total_minor) * 100 : 0
+  const spent = totalExpenses(periodTxs, displayCurrency) + extraCommittedMinor
+  const remaining = Math.max(0, budgetTotal - spent)
+  const pct = budgetTotal > 0 ? (spent / budgetTotal) * 100 : 0
 
   let status: BudgetStatus['status'] = 'safe'
-  if (spent >= budget.total_minor) {
+  if (spent >= budgetTotal) {
     status = 'exceeded'
   } else if (pct >= budget.alert_threshold_pct) {
     status = 'alert'
@@ -351,7 +371,7 @@ export function computeBudgetStatus(
   }
 
   return {
-    budget,
+    budget: { ...budget, total_minor: budgetTotal, currency: displayCurrency },
     spent_minor: spent,
     remaining_minor: remaining,
     percent_used: pct,
