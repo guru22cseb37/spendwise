@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@/lib/zodResolver'
 import { motion } from 'framer-motion'
-import { User, Palette, Shield, Download, Trash2, ChevronRight, Sparkles, Key } from 'lucide-react'
+import { User, Palette, Shield, Download, Trash2, ChevronRight, Sparkles, Key, Smartphone, Clock } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
 import { useOpeningBalanceStore } from '@/stores/openingBalanceStore'
+import { usePWAInstall } from '@/hooks/usePWAInstall'
+import { getIdleTimeoutMinutes, setIdleTimeoutMinutes } from '@/lib/security'
 import { convertMinor, formatMoney } from '@/lib/smartMoneyEngine'
 import { profileFormSchema, ProfileFormValues } from '@/lib/schemas'
 import { Button } from '@/components/ui/button'
@@ -36,6 +38,9 @@ export default function SettingsPage() {
   const { theme, setTheme, addToast, showConfirm } = useUIStore()
   const [saveLoading, setSaveLoading] = useState(false)
   const [groqKey, setGroqKey] = useState(getGroqApiKey())
+  const [showConversion, setShowConversion] = useState<boolean>(
+    profile?.show_conversion ?? (profile?.currency === 'TWD')
+  )
 
   const { register, handleSubmit, setValue, formState: { errors } } = useForm<ProfileFormValues>({
     resolver: zodResolver<ProfileFormValues>(profileFormSchema),
@@ -67,6 +72,7 @@ export default function SettingsPage() {
         opening_balance_minor: openingBalanceMinor,
         theme: values.theme,
         ai_consent: values.ai_consent,
+        show_conversion: showConversion,
       })
 
       setTheme(values.theme)
@@ -154,7 +160,7 @@ export default function SettingsPage() {
                 <Label htmlFor="currency" className="mb-1.5 block">Currency</Label>
                 <Select
                   onValueChange={val => setValue('currency', val)}
-                  defaultValue={profile?.currency || 'INR'}
+                  defaultValue={profile?.currency || 'TWD'}
                 >
                   <SelectTrigger id="currency">
                     <SelectValue />
@@ -165,6 +171,15 @@ export default function SettingsPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                <label className="mt-2.5 flex items-center gap-2 text-xs text-foreground cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={showConversion}
+                    onChange={(e) => setShowConversion(e.target.checked)}
+                    className="rounded border-border accent-emerald-600 h-4 w-4"
+                  />
+                  <span>Show real-time secondary currency conversion (e.g. TWD ↔ INR)</span>
+                </label>
               </div>
 
               <div>
@@ -279,7 +294,87 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       </motion.div>
+
+      {/* Session Security & Mobile PWA Install */}
+      <SecurityAndPWACard />
     </div>
+  )
+}
+
+function SecurityAndPWACard() {
+  const { addToast } = useUIStore()
+  const { canInstall, isIOS, isStandalone, promptInstall } = usePWAInstall()
+  const [idleMins, setIdleMins] = useState(() => getIdleTimeoutMinutes())
+
+  const handleTimeoutChange = (mins: number) => {
+    setIdleMins(mins)
+    setIdleTimeoutMinutes(mins)
+    addToast({
+      title: 'Session Timeout Updated',
+      description: `Auto sign-out after ${mins} minutes of inactivity (12h max session).`,
+      variant: 'success',
+    })
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <Clock className="h-4 w-4 text-primary" />
+          <CardTitle className="text-base">Session Security &amp; Mobile App</CardTitle>
+        </div>
+        <CardDescription>
+          Control automatic inactivity sign-out and install SpendWise as a phone app.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-medium text-foreground">Inactivity Auto Sign-Out</p>
+            <p className="text-xs text-muted-foreground">
+              Automatically logs you out when idle (12h max session limit always active).
+            </p>
+          </div>
+          <select
+            value={idleMins}
+            onChange={(e) => handleTimeoutChange(Number(e.target.value))}
+            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+          >
+            <option value={15}>15 minutes</option>
+            <option value={30}>30 minutes (Recommended)</option>
+            <option value={60}>1 hour</option>
+            <option value={240}>4 hours</option>
+          </select>
+        </div>
+
+        <div className="pt-3 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
+              <Smartphone className="h-4 w-4 text-emerald-500" />
+              Mobile App (PWA)
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {isStandalone
+                ? 'Installed and running in standalone app mode.'
+                : isIOS && !canInstall
+                ? 'On iPhone/iPad: tap Share in Safari, then "Add to Home Screen".'
+                : 'Install SpendWise on your phone home screen for instant access.'}
+            </p>
+          </div>
+          {canInstall && !isStandalone && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={promptInstall}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shrink-0"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Install App
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 

@@ -54,9 +54,16 @@ const STORAGE_KEY = 'spendwise_part_time_wages_v1'
 const TOGGLE_KEY = 'spendwise_part_time_include_v1'
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function loadWages(): WageEntry[] {
+function getWageStorageKey(userId?: string | null): string {
+  if (!userId || userId === 'guest' || userId === 'local-user') {
+    return STORAGE_KEY
+  }
+  return `spendwise_wages_${userId}`
+}
+
+function loadWages(userId?: string | null): WageEntry[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(getWageStorageKey(userId))
     if (raw) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed)) {
@@ -79,9 +86,9 @@ function loadToggle(): boolean {
   return true
 }
 
-function saveWages(wages: WageEntry[]) {
+function saveWages(wages: WageEntry[], userId?: string | null) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(wages))
+    localStorage.setItem(getWageStorageKey(userId), JSON.stringify(wages))
   } catch {}
 }
 
@@ -97,7 +104,7 @@ export const useWageStore = create<WageState>((set, get) => ({
   },
 
   fetchWages: async (userId) => {
-    const local = loadWages()
+    const local = loadWages(userId)
     set({ wages: local })
     if (userId && UUID_REGEX.test(userId)) {
       try {
@@ -112,7 +119,7 @@ export const useWageStore = create<WageState>((set, get) => ({
           const merged = Array.from(byId.values()).sort((a, b) =>
             b.work_date.localeCompare(a.work_date)
           )
-          saveWages(merged)
+          saveWages(merged, userId)
           set({ wages: merged })
         }
       } catch {
@@ -131,7 +138,7 @@ export const useWageStore = create<WageState>((set, get) => ({
       updated_at: now,
     }
     const updated = [newEntry, ...get().wages]
-    saveWages(updated)
+    saveWages(updated, entry.user_id)
     set({ wages: updated })
 
     if (entry.user_id && UUID_REGEX.test(entry.user_id)) {
@@ -147,10 +154,10 @@ export const useWageStore = create<WageState>((set, get) => ({
     const updated = get().wages.map((w) =>
       w.id === id ? { ...w, ...updates, updated_at: new Date().toISOString() } : w
     )
-    saveWages(updated)
+    const target = updated.find((w) => w.id === id)
+    saveWages(updated, target?.user_id)
     set({ wages: updated })
 
-    const target = updated.find((w) => w.id === id)
     if (target && UUID_REGEX.test(target.user_id)) {
       try {
         const { id: _id, created_at: _ca, user_id: _uid, synced_tx_id: _s, ...valid } = updates
@@ -162,7 +169,7 @@ export const useWageStore = create<WageState>((set, get) => ({
   deleteWage: async (id) => {
     const target = get().wages.find((w) => w.id === id)
     const updated = get().wages.filter((w) => w.id !== id)
-    saveWages(updated)
+    saveWages(updated, target?.user_id)
     set({ wages: updated })
 
     if (target && UUID_REGEX.test(target.user_id)) {

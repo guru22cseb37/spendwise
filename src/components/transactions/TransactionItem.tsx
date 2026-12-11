@@ -26,6 +26,7 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
   const [editOpen, setEditOpen] = useState(false)
 
   const currency = profile?.currency || 'TWD'
+  const showConversion = profile?.show_conversion ?? (currency === 'TWD')
   const txCurrency = transaction.currency || currency
   const txLocale = txCurrency === 'TWD' ? 'zh-TW' : txCurrency === 'INR' ? 'en-IN' : 'en-US'
   const secondaryCurrency = txCurrency === 'TWD' ? 'INR' : 'TWD'
@@ -126,9 +127,11 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
             )}>
               {sign}{formatCurrency(transaction.amount_minor, txCurrency, txLocale)}
             </p>
-            <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
-              <span>≈ {formatCurrency(convertedMinor, secondaryCurrency, secondaryCurrency === 'TWD' ? 'zh-TW' : 'en-IN')}</span>
-            </p>
+            {showConversion && (
+              <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
+                <span>≈ {formatCurrency(convertedMinor, secondaryCurrency, secondaryCurrency === 'TWD' ? 'zh-TW' : 'en-IN')}</span>
+              </p>
+            )}
           </div>
         </div>
 
@@ -155,9 +158,11 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
             )}>
               {sign}{formatCurrency(transaction.amount_minor, txCurrency, txLocale)}
             </p>
-            <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
-              <span>≈ {formatCurrency(convertedMinor, secondaryCurrency, secondaryCurrency === 'TWD' ? 'zh-TW' : 'en-IN')}</span>
-            </p>
+            {showConversion && (
+              <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
+                <span>≈ {formatCurrency(convertedMinor, secondaryCurrency, secondaryCurrency === 'TWD' ? 'zh-TW' : 'en-IN')}</span>
+              </p>
+            )}
           </div>
 
           {/* Quick Actions: Edit & Delete */}

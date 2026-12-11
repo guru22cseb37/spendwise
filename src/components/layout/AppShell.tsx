@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { QuickAddButton } from '@/components/transactions/QuickAddButton'
 import { QuickCommandBar } from '@/components/transactions/QuickCommandBar'
 import { CurrencyHeaderToggle } from './CurrencyHeaderToggle'
+import { InstallPWAPrompt } from './InstallPWAPrompt'
 
 interface AppShellProps {
   children: React.ReactNode
@@ -116,9 +117,10 @@ export function AppShell({ children }: AppShellProps) {
         {/* Page content */}
         <main
           id="main-content"
-          className="relative z-10 flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden pb-20 md:pb-0 pointer-events-auto"
+          className="relative z-10 flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden pb-24 md:pb-6 pointer-events-auto"
           tabIndex={-1}
         >
+          <InstallPWAPrompt />
           <motion.div
             key={location.pathname}
             initial={{ opacity: 0, y: 8 }}

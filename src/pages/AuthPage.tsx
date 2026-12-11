@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { supabase } from '@/lib/supabase'
+import { checkRateLimit, recordSessionStart } from '@/lib/security'
 import { signInSchema, signUpSchema } from '@/lib/schemas'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -38,6 +39,11 @@ export default function AuthPage() {
       setError(parsed.error.issues[0]?.message || 'Please check your details.')
       return
     }
+    const rl = checkRateLimit('auth', 5, 2 * 60 * 1000)
+    if (!rl.allowed) {
+      setError(`Too many login/signup attempts. Please wait ${rl.retryAfterSeconds}s and try again.`)
+      return
+    }
     setBusy(true)
     try {
       if (isSignUp) {
@@ -53,6 +59,7 @@ export default function AuthPage() {
           body: JSON.stringify({ email, name: displayName }),
         }).catch(() => {})
         if (data.session) {
+          recordSessionStart(data.session.user?.id)
           useAuthStore.getState().setSession(data.session as any)
           navigate('/dashboard', { replace: true })
         } else {
@@ -61,6 +68,7 @@ export default function AuthPage() {
       } else {
         const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password })
         if (authError) throw authError
+        recordSessionStart(data.session?.user?.id)
         useAuthStore.getState().setSession(data.session as any)
         navigate('/dashboard', { replace: true })
       }

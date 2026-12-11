@@ -58,6 +58,7 @@ export default function DashboardPage() {
 
   const userId = user?.id || 'local-user'
   const activeCurrency = profile?.currency || 'TWD'
+  const showConversion = profile?.show_conversion ?? (activeCurrency === 'TWD')
 
   useEffect(() => {
     fetchAllTransactions(userId)
@@ -211,7 +212,7 @@ export default function DashboardPage() {
       : 'bg-rose-500/10 text-rose-600 border-rose-500/20'
 
   return (
-    <div className="space-y-6 pb-20 md:pb-8 max-w-7xl mx-auto">
+    <div className="p-4 lg:p-6 space-y-6 pb-24 md:pb-8 max-w-7xl mx-auto">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -261,7 +262,7 @@ export default function DashboardPage() {
           <div className="mt-3 text-4xl sm:text-5xl font-semibold tracking-tight text-foreground">
             {formatMoney(metrics.totalBalanceMinor, activeCurrency)}
           </div>
-          {activeCurrency === 'TWD' && (
+          {showConversion && activeCurrency === 'TWD' && (
             <p className="mt-1 text-xs text-muted-foreground">
               Approximately {formatMoney(convertMinor(metrics.totalBalanceMinor, 'TWD', 'INR'), 'INR')}
             </p>
@@ -287,7 +288,7 @@ export default function DashboardPage() {
               <p className="mt-1 text-lg font-semibold text-foreground">
                 {formatMoney(metrics.monthIncomeMinor, activeCurrency)}
               </p>
-              {activeCurrency === 'TWD' && (
+              {showConversion && activeCurrency === 'TWD' && (
                 <p className="text-[11px] text-muted-foreground tabular-nums">
                   ≈ {formatMoney(convertMinor(metrics.monthIncomeMinor, 'TWD', 'INR'), 'INR')}
                 </p>
@@ -301,7 +302,7 @@ export default function DashboardPage() {
               <p className="mt-1 text-lg font-semibold text-foreground">
                 {formatMoney(metrics.monthExpenseMinor, activeCurrency)}
               </p>
-              {activeCurrency === 'TWD' && (
+              {showConversion && activeCurrency === 'TWD' && (
                 <p className="text-[11px] text-muted-foreground tabular-nums">
                   ≈ {formatMoney(convertMinor(metrics.monthExpenseMinor, 'TWD', 'INR'), 'INR')}
                 </p>
@@ -320,7 +321,7 @@ export default function DashboardPage() {
               >
                 {formatMoney(metrics.monthSavingsMinor, activeCurrency)}
               </p>
-              {activeCurrency === 'TWD' && (
+              {showConversion && activeCurrency === 'TWD' && (
                 <p className="text-[11px] text-muted-foreground tabular-nums">
                   ≈ {formatMoney(convertMinor(metrics.monthSavingsMinor, 'TWD', 'INR'), 'INR')}
                 </p>
@@ -343,7 +344,7 @@ export default function DashboardPage() {
             <div className="mt-3 text-4xl font-semibold tracking-tight text-emerald-600">
               {formatMoney(safeToSpend.dailyLimitMinor, activeCurrency)}
             </div>
-            {activeCurrency === 'TWD' && (
+            {showConversion && activeCurrency === 'TWD' && (
               <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                 ≈ {formatMoney(convertMinor(safeToSpend.dailyLimitMinor, 'TWD', 'INR'), 'INR')} / day
               </p>

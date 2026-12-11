@@ -19,6 +19,8 @@ export interface FinancialContext {
   recent_transactions?: Array<{ date: string; merchant: string; category: string; amount: string }>
 }
 
+import { checkRateLimit } from '@/lib/security'
+
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions'
 
 // Preferred model list with fallback
@@ -74,6 +76,12 @@ export async function callGroqAPI(
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
   modelIndex = 0
 ): Promise<string> {
+  if (modelIndex === 0) {
+    const rl = checkRateLimit('ai_chat', 10, 60 * 1000)
+    if (!rl.allowed) {
+      throw new Error(`AI rate limit reached. Please wait ${rl.retryAfterSeconds}s before sending another message.`)
+    }
+  }
   const apiKey = getGroqApiKey()
   const model = MODEL_PRIORITY[modelIndex] || MODEL_PRIORITY[0]
 

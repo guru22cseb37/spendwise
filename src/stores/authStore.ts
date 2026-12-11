@@ -6,6 +6,7 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { supabase } from '@/lib/supabase'
+import { clearSessionSecurity } from '@/lib/security'
 import { UserProfile } from '@/types'
 
 export interface AuthUser {
@@ -42,6 +43,7 @@ function getInitialProfile(userId?: string): UserProfile {
     avatar_url: null,
     currency: 'TWD',
     locale: 'zh-TW',
+    show_conversion: true,
     opening_balance_minor: 0,
     theme: 'dark',
     onboarding_complete: true,
@@ -103,6 +105,7 @@ export const useAuthStore = create<AuthState>()(
             avatar_url: user.user_metadata?.avatar_url || null,
             currency: 'TWD',
             locale: 'zh-TW',
+            show_conversion: true,
             opening_balance_minor: 0,
             theme: 'dark',
             onboarding_complete: true,
@@ -132,6 +135,7 @@ export const useAuthStore = create<AuthState>()(
     },
 
     signOut: async () => {
+      clearSessionSecurity()
       await supabase.auth.signOut()
       try {
         const { useTransactionStore } = await import('@/stores/transactionStore')
@@ -182,7 +186,8 @@ export const useAuthStore = create<AuthState>()(
       if (user) {
         ;(async () => {
           try {
-            await supabase.from('users_profile').upsert({ id: user.id, ...updates })
+            const { show_conversion: _sc, ...dbUpdates } = updates
+            await supabase.from('users_profile').upsert({ id: user.id, ...dbUpdates })
           } catch {}
         })()
       }

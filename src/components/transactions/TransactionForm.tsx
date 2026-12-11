@@ -381,25 +381,32 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
             </Button>
           </div>
 
-          {/* Quick preset chips */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <span className="text-[10px] text-muted-foreground">Quick test:</span>
+          {/* 1-Tap Taiwan Daily Presets */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pt-0.5 pb-0.5 scrollbar-none">
+            <span className="text-[10px] text-muted-foreground shrink-0">1-Tap:</span>
             {[
-              '85 ntd 7-11 bento easycard',
-              '340 twd px mart groceries',
-              '1200 twd tpass commuter',
-              '450 inr dinner swiggy',
-            ].map(snippet => (
+              { label: '🍱 Bento NT$120', merchant: 'Bento Lunch (便當)', amount: '120', cat: 'cat-food', method: 'cash' as const },
+              { label: '🏪 7-11 NT$85', merchant: '7-Eleven (統一超商)', amount: '85', cat: 'cat-food', method: 'easycard' as const },
+              { label: '🚇 MRT NT$30', merchant: 'Taipei Metro / Bus', amount: '30', cat: 'cat-transport', method: 'easycard' as const },
+              { label: '🧋 Drink NT$60', merchant: 'Bubble Tea / Coffee', amount: '60', cat: 'cat-food', method: 'line_pay' as const },
+              { label: '🛒 PX Mart NT$300', merchant: 'PX Mart (全聯福利中心)', amount: '300', cat: 'cat-groceries', method: 'px_pay' as const },
+            ].map(p => (
               <button
-                key={snippet}
+                key={p.label}
                 type="button"
                 onClick={() => {
-                  setNlInput(snippet)
-                  parseAndFill(snippet)
+                  setSelectedCurrency('TWD')
+                  setValue('currency', 'TWD')
+                  setValue('type', 'expense')
+                  setValue('amount', p.amount)
+                  setValue('merchant', p.merchant)
+                  setValue('description', p.merchant)
+                  setValue('category_id', p.cat)
+                  setValue('payment_method', p.method)
                 }}
-                className="text-[10px] px-2 py-0.5 rounded-md bg-accent/60 hover:bg-accent text-muted-foreground hover:text-foreground font-mono transition-colors border border-border/40"
+                className="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-accent/60 hover:bg-primary/15 hover:text-primary text-foreground font-medium transition-colors border border-border/50"
               >
-                {snippet}
+                {p.label}
               </button>
             ))}
           </div>

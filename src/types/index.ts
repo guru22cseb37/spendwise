@@ -38,6 +38,7 @@ export interface UserProfile {
   avatar_url: string | null;
   currency: string;           // ISO 4217, e.g. "INR"
   locale: string;             // BCP 47, e.g. "en-IN"
+  show_conversion?: boolean;  // Whether to show secondary real-time currency conversion badges
   opening_balance_minor: number; // integer minor units
   theme: 'dark' | 'light' | 'system';
   onboarding_complete: boolean;
