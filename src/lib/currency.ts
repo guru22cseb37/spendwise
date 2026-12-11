@@ -2,6 +2,10 @@
  * Multi-Currency & Taiwan (TWD) <-> India (INR) Cross-Border Exchange Engine.
  */
 
+export function isRahulTaiwanUser(email?: string | null): boolean {
+  return (email || '').trim().toLowerCase() === 'rahulx0237@gmail.com'
+}
+
 export interface CurrencyConfig {
   code: string
   name: string

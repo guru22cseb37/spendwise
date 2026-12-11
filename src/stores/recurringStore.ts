@@ -37,16 +37,19 @@ function loadRecurring(userId = 'local-user'): RecurringTransaction[] {
     if (saved !== null) {
       const parsed = JSON.parse(saved)
       if (Array.isArray(parsed)) {
-        return parsed.map((r) => ({ ...r, currency: r.currency || 'TWD' }))
+        return parsed.map((r) => ({ ...r, currency: r.currency || 'INR' }))
       }
     }
   } catch {}
+  return []
+}
 
+function buildSampleRecurring(userId = 'local-user'): RecurringTransaction[] {
   const now = new Date()
   const nextMonth = addMonths(now, 1)
   const dueDateStr = format(nextMonth, 'yyyy-MM-05')
 
-  const defaults: RecurringTransaction[] = [
+  return [
     {
       id: 'rec-rent-taipei',
       user_id: userId,
@@ -120,11 +123,6 @@ function loadRecurring(userId = 'local-user'): RecurringTransaction[] {
       created_at: now.toISOString(),
     },
   ]
-
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(defaults))
-  } catch {}
-  return defaults
 }
 
 function persistRecurring(items: RecurringTransaction[]) {
@@ -195,10 +193,8 @@ export const useRecurringStore = create<RecurringState>((set, get) => ({
   },
 
   resetDefaults: (userId) => {
-    try {
-      localStorage.removeItem(STORAGE_KEY)
-    } catch {}
-    const defaults = loadRecurring(userId)
+    const defaults = buildSampleRecurring(userId)
+    persistRecurring(defaults)
     set({ recurring: defaults })
   },
 

@@ -7,6 +7,7 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { supabase } from '@/lib/supabase'
 import { clearSessionSecurity } from '@/lib/security'
+import { isRahulTaiwanUser } from '@/lib/currency'
 import { UserProfile } from '@/types'
 
 export interface AuthUser {
@@ -41,9 +42,9 @@ function getInitialProfile(userId?: string): UserProfile {
     id: userId || 'local-user',
     display_name: 'User',
     avatar_url: null,
-    currency: 'TWD',
-    locale: 'zh-TW',
-    show_conversion: true,
+    currency: 'INR',
+    locale: 'en-IN',
+    show_conversion: false,
     opening_balance_minor: 0,
     theme: 'dark',
     onboarding_complete: true,
@@ -85,6 +86,7 @@ export const useAuthStore = create<AuthState>()(
     setSession: (session) => {
       const user = session?.user ?? null
       if (user) {
+        const isRahul = isRahulTaiwanUser(user.email)
         const userKey = `spendwise_user_profile_${user.id}`
         let prof: UserProfile | null = null
         try {
@@ -103,9 +105,9 @@ export const useAuthStore = create<AuthState>()(
             id: user.id,
             display_name: detectedName,
             avatar_url: user.user_metadata?.avatar_url || null,
-            currency: 'TWD',
-            locale: 'zh-TW',
-            show_conversion: true,
+            currency: isRahul ? 'TWD' : 'INR',
+            locale: isRahul ? 'zh-TW' : 'en-IN',
+            show_conversion: isRahul,
             opening_balance_minor: 0,
             theme: 'dark',
             onboarding_complete: true,
@@ -113,6 +115,12 @@ export const useAuthStore = create<AuthState>()(
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
           }
+          try {
+            localStorage.setItem(userKey, JSON.stringify(prof))
+          } catch {}
+        } else if (!isRahul && prof.currency === 'TWD') {
+          // Ensure non-Rahul accounts (e.g. cguru2005@gmail.com) are strictly INR-only
+          prof = { ...prof, currency: 'INR', locale: 'en-IN', show_conversion: false }
           try {
             localStorage.setItem(userKey, JSON.stringify(prof))
           } catch {}
@@ -156,7 +164,22 @@ export const useAuthStore = create<AuthState>()(
           .eq('id', userId)
           .maybeSingle()
         if (data) {
-          const profileData = data as UserProfile
+          const email = get().user?.email
+          const isRahul = isRahulTaiwanUser(email)
+          const rawProfile = data as UserProfile
+          const profileData: UserProfile = isRahul
+            ? {
+                ...rawProfile,
+                currency: rawProfile.currency || 'TWD',
+                locale: rawProfile.locale || 'zh-TW',
+                show_conversion: rawProfile.show_conversion ?? true,
+              }
+            : {
+                ...rawProfile,
+                currency: 'INR',
+                locale: 'en-IN',
+                show_conversion: false,
+              }
           const key = `spendwise_user_profile_${userId}`
           try {
             localStorage.setItem(key, JSON.stringify(profileData))
