@@ -12,6 +12,8 @@ import { QuickAddButton } from '@/components/transactions/QuickAddButton'
 import { Card, CardContent } from '@/components/ui/card'
 import { formatCurrency } from '@/lib/calculations'
 import { exportCSV, exportPrintablePDFReport } from '@/lib/reports'
+import { parseUpiSms } from '@/lib/upiSmsParser'
+import { scanReceiptImage } from '@/lib/receiptScanner'
 
 export default function TransactionsPage() {
   const { user, profile } = useAuthStore()
@@ -79,6 +81,79 @@ export default function TransactionsPage() {
     addToast({
       title: 'CSV File Downloaded 📊',
       description: `Exported expenses for ${selectedMonthLabel}.`,
+      variant: 'success',
+    })
+  }
+
+  const handleScanReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      addToast({ title: 'Scanning Receipt...', description: 'Extracting merchant and total.', variant: 'default' })
+      const scanned = await scanReceiptImage(file)
+      if (!scanned) {
+        addToast({ title: 'Could not read receipt', description: 'Try a clearer photo.', variant: 'warning' })
+        return
+      }
+      await useTransactionStore.getState().createTransaction(user?.id || 'local-user', {
+        amount: String(scanned.amount),
+        currency,
+        type: 'expense',
+        category_id: scanned.category_id,
+        date: scanned.date,
+        time: new Date().toTimeString().slice(0, 5),
+        merchant: scanned.merchant,
+        description: scanned.merchant,
+        payment_method: 'upi',
+        notes: 'Scanned from receipt',
+        tags: ['receipt-scan'],
+        is_recurring: false,
+      })
+      addToast({
+        title: 'Receipt Added',
+        description: `${scanned.merchant} · ${scanned.amount} (${scanned.category_id})`,
+        variant: 'success',
+      })
+    } catch (err) {
+      addToast({
+        title: 'Scan Failed',
+        description: err instanceof Error ? err.message : 'Could not scan receipt.',
+        variant: 'destructive',
+      })
+    } finally {
+      e.target.value = ''
+    }
+  }
+
+  const handleImportUpiSms = async () => {
+    const sms = window.prompt('Paste your bank / UPI SMS message here:')
+    if (!sms) return
+    const parsed = parseUpiSms(sms)
+    if (!parsed) {
+      addToast({
+        title: 'Could not read SMS',
+        description: 'Make sure the message includes an amount (e.g. Rs 450 or ₹450).',
+        variant: 'warning',
+      })
+      return
+    }
+    await useTransactionStore.getState().createTransaction(user?.id || 'local-user', {
+      amount: String(parsed.amount),
+      currency,
+      type: parsed.type,
+      category_id: parsed.category_id,
+      date: parsed.date,
+      time: new Date().toTimeString().slice(0, 5),
+      merchant: parsed.merchant,
+      description: parsed.merchant,
+      payment_method: parsed.payment_method,
+      notes: 'Auto-parsed from UPI SMS',
+      tags: ['upi-sms'],
+      is_recurring: false,
+    })
+    addToast({
+      title: 'UPI Transaction Added',
+      description: `${parsed.type === 'income' ? '+' : '-'}${parsed.amount} · ${parsed.merchant} (${parsed.category_id})`,
       variant: 'success',
     })
   }
@@ -184,6 +259,20 @@ export default function TransactionsPage() {
               </Button>
             </>
           )}
+
+          <label className="cursor-pointer inline-flex items-center justify-center rounded-md border border-emerald-500/30 bg-background px-3 h-8 text-xs font-semibold text-emerald-500 hover:bg-emerald-500/10">
+            Scan Receipt
+            <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleScanReceipt} />
+          </label>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleImportUpiSms}
+            className="text-xs font-semibold text-emerald-500 border-emerald-500/30 hover:bg-emerald-500/10"
+          >
+            Paste UPI SMS
+          </Button>
 
           <label className="cursor-pointer inline-flex items-center justify-center rounded-md border border-input bg-background px-3 h-8 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent">
             Import CSV
