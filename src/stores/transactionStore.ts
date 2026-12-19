@@ -10,14 +10,17 @@ import { supabase } from '@/lib/supabase'
 import { Transaction, TransactionFilters, TransactionSort, Category } from '@/types'
 import { TransactionFormValues } from '@/lib/schemas'
 import { toMinorUnits } from '@/lib/calculations'
+import { getLocalizedCategoryLabel } from '@/lib/localization'
+import { useCountryStore } from '@/stores/countryStore'
 import { format, subDays } from 'date-fns'
 
 const PAGE_SIZE = 50
 const LOCAL_TX_KEY = 'spendwise_transactions_v2'
 
-export function formatCategoryName(name: string, currency = 'INR'): string {
-  if (currency === 'TWD') return name
-  return name.replace(/\s*\([^)]*[\u4e00-\u9fff][^)]*\)/g, '').trim()
+export function formatCategoryName(name: string, currency?: string): string {
+  const { countryCode, language } = useCountryStore.getState()
+  const effectiveCountry = currency === 'TWD' ? 'TW' : currency === 'INR' ? 'IN' : countryCode
+  return getLocalizedCategoryLabel(name, effectiveCountry, language)
 }
 
 export const DEFAULT_CATEGORIES: Category[] = [

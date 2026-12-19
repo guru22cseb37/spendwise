@@ -2,6 +2,7 @@ import { useEffect, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
+import { useCountryStore } from '@/stores/countryStore'
 import { supabase } from '@/lib/supabase'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingScreen } from '@/components/layout/LoadingScreen'
@@ -27,6 +28,8 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 function App() {
   const { setSession, fetchProfile, loading, initialized } = useAuthStore()
   const { theme, setTheme } = useUIStore()
+  const countryCode = useCountryStore((s) => s.countryCode)
+  const syncFromProfile = useCountryStore((s) => s.syncFromProfile)
 
   // Initialize theme
   useEffect(() => {
@@ -38,7 +41,10 @@ function App() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session as any)
       if (session?.user?.id) {
-        fetchProfile(session.user.id)
+        fetchProfile(session.user.id).then(() => {
+          const p = useAuthStore.getState().profile
+          syncFromProfile(p?.currency, p?.locale)
+        })
       }
       useAuthStore.setState({ loading: false, initialized: true })
     })
@@ -46,13 +52,16 @@ function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session as any)
       if (session?.user?.id) {
-        fetchProfile(session.user.id)
+        fetchProfile(session.user.id).then(() => {
+          const p = useAuthStore.getState().profile
+          syncFromProfile(p?.currency, p?.locale)
+        })
       }
       useAuthStore.setState({ loading: false, initialized: true })
     })
 
     return () => subscription.unsubscribe()
-  }, [setSession, fetchProfile])
+  }, [setSession, fetchProfile, syncFromProfile])
 
   if (loading || !initialized) {
     return <LoadingScreen />
@@ -78,7 +87,16 @@ function App() {
                     <Route path="/calendar" element={<CalendarPage />} />
                     <Route path="/subscriptions" element={<SubscriptionsPage />} />
                     <Route path="/part-time" element={<PartTimeIncomePage />} />
-                    <Route path="/lottery" element={<TaiwanLotteryPage />} />
+                    <Route
+                      path="/lottery"
+                      element={
+                        countryCode === 'TW' ? (
+                          <TaiwanLotteryPage />
+                        ) : (
+                          <Navigate to="/dashboard" replace />
+                        )
+                      }
+                    />
                     <Route path="/reports" element={<ReportsPage />} />
                     <Route path="/ai" element={<AIAssistantPage />} />
                     <Route path="/recurring" element={<RecurringPage />} />

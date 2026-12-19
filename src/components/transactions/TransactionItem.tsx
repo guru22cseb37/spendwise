@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Pencil, Trash2, Copy, ChevronRight } from 'lucide-react'
-import { formatCurrency, formatDate, fromMinorUnits } from '@/lib/calculations'
-import { getDirectRate } from '@/lib/currency'
+import { formatCurrency } from '@/lib/calculations'
+import { getLocalizedCategoryLabel, formatMarketCurrency, formatMarketDate } from '@/lib/localization'
 import { transactionTypeSign, paymentMethodLabel, cn } from '@/lib/utils'
 import { Transaction } from '@/types'
 import { useTransactionStore } from '@/stores/transactionStore'
-import { useAuthStore } from '@/stores/authStore'
+import { useLocalization } from '@/stores/countryStore'
 import { useUIStore } from '@/stores/uiStore'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -19,14 +19,19 @@ interface TransactionItemProps {
 
 export function TransactionItem({ transaction, index }: TransactionItemProps) {
   const { categories, deleteTransaction, duplicateTransaction } = useTransactionStore()
+  const { countryCode, language, currencyCode, locale } = useLocalization()
   const resolvedCategory =
     transaction.category || categories.find((c) => c.id === transaction.category_id)
-  const { profile } = useAuthStore()
+  const displayCategoryName = getLocalizedCategoryLabel(
+    resolvedCategory?.id || transaction.category_id || resolvedCategory?.name,
+    countryCode,
+    language
+  )
   const { showConfirm, addToast } = useUIStore()
   const [editOpen, setEditOpen] = useState(false)
 
-  const currency = profile?.currency || 'INR'
-  const locale = profile?.locale || 'en-IN'
+  const isDifferentOriginalCurrency =
+    Boolean(transaction.currency) && transaction.currency !== currencyCode
 
   const sign = transactionTypeSign(transaction.type)
   const isIncome = transaction.type === 'income'
@@ -93,14 +98,16 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
             {/* Merchant title & category info */}
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-foreground truncate leading-snug">
-                {transaction.merchant || transaction.description || resolvedCategory?.name || 'Unnamed transaction'}
+                {transaction.merchant || transaction.description || displayCategoryName || 'Transaction'}
               </p>
               <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground flex-wrap">
-                <span className="font-medium text-slate-300 truncate max-w-[150px] sm:max-w-none">
-                  {resolvedCategory?.name || 'Uncategorized'}
+                <span className="font-medium text-zinc-300 truncate max-w-[150px] sm:max-w-none">
+                  {displayCategoryName}
                 </span>
                 <span className="text-muted-foreground/40 hidden sm:inline">·</span>
-                <span className="hidden sm:inline shrink-0">{formatDate(transaction.date, 'dd MMM')}</span>
+                <span className="hidden sm:inline shrink-0">
+                  {formatMarketDate(transaction.date, countryCode, language)}
+                </span>
                 {transaction.payment_method && transaction.payment_method !== 'cash' && (
                   <>
                     <span className="text-muted-foreground/40 hidden sm:inline">·</span>
@@ -113,23 +120,19 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
             </div>
           </div>
 
-          {/* Amount on Mobile (placed on top right of card) */}
+          {/* Amount on Mobile (strictly market-localized: NO NT$ in India mode) */}
           <div className="text-right shrink-0 sm:hidden">
             <p className={cn(
               'text-base font-bold tabular-nums tracking-tight',
-              isIncome ? 'text-emerald-400' : isTransfer ? 'text-blue-400' : 'text-foreground'
+              isIncome ? 'text-zinc-100' : isTransfer ? 'text-zinc-300' : 'text-foreground'
             )}>
-              {sign}{formatCurrency(transaction.amount_minor, currency, locale)}
+              {sign}{formatMarketCurrency(transaction.amount_minor, countryCode, language)}
             </p>
-            <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
-              {currency === 'TWD' ? (
-                <span>≈ ₹{(fromMinorUnits(transaction.amount_minor) * getDirectRate('TWD', 'INR')).toFixed(0)}</span>
-              ) : currency === 'INR' ? (
-                <span>≈ NT$ {Math.round(fromMinorUnits(transaction.amount_minor) * getDirectRate('INR', 'TWD'))}</span>
-              ) : (
-                <span>≈ NT$ {Math.round(fromMinorUnits(transaction.amount_minor) * getDirectRate(currency, 'TWD'))}</span>
-              )}
-            </p>
+            {isDifferentOriginalCurrency && countryCode === 'TW' && (
+              <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
+                {formatCurrency(transaction.amount_minor, transaction.currency, locale)}
+              </p>
+            )}
           </div>
         </div>
 
@@ -137,7 +140,9 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
         <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t border-border/20 sm:border-0">
           {/* Mobile-only date & payment tags */}
           <div className="sm:hidden flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="font-medium text-slate-400">{formatDate(transaction.date, 'dd MMM')}</span>
+            <span className="font-medium text-zinc-400">
+              {formatMarketDate(transaction.date, countryCode, language)}
+            </span>
             {transaction.payment_method && transaction.payment_method !== 'cash' && (
               <>
                 <span className="text-muted-foreground/40">·</span>
@@ -148,23 +153,19 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
             )}
           </div>
 
-          {/* Amount on Desktop */}
+          {/* Amount on Desktop (strictly market-localized: NO NT$ in India mode) */}
           <div className="hidden sm:block text-right shrink-0 mr-1">
             <p className={cn(
               'text-sm font-bold tabular-nums',
-              isIncome ? 'text-emerald-400' : isTransfer ? 'text-blue-400' : 'text-foreground'
+              isIncome ? 'text-zinc-100' : isTransfer ? 'text-zinc-300' : 'text-foreground'
             )}>
-              {sign}{formatCurrency(transaction.amount_minor, currency, locale)}
+              {sign}{formatMarketCurrency(transaction.amount_minor, countryCode, language)}
             </p>
-            <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
-              {currency === 'TWD' ? (
-                <span>≈ ₹{(fromMinorUnits(transaction.amount_minor) * getDirectRate('TWD', 'INR')).toFixed(0)}</span>
-              ) : currency === 'INR' ? (
-                <span>≈ NT$ {Math.round(fromMinorUnits(transaction.amount_minor) * getDirectRate('INR', 'TWD'))}</span>
-              ) : (
-                <span>≈ NT$ {Math.round(fromMinorUnits(transaction.amount_minor) * getDirectRate(currency, 'TWD'))}</span>
-              )}
-            </p>
+            {isDifferentOriginalCurrency && countryCode === 'TW' && (
+              <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
+                {formatCurrency(transaction.amount_minor, transaction.currency, locale)}
+              </p>
+            )}
           </div>
 
           {/* Quick Actions: Edit & Delete */}

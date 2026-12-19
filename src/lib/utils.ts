@@ -22,22 +22,12 @@ export function capitalize(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1)
 }
 
+import { useCountryStore } from '@/stores/countryStore'
+import { getLocalizedPaymentMethodLabel } from '@/lib/localization'
+
 export function paymentMethodLabel(method: string): string {
-  const labels: Record<string, string> = {
-    cash: 'Cash (現金)',
-    easycard: 'EasyCard / iPASS (悠遊卡)',
-    line_pay: 'LINE Pay',
-    px_pay: 'PX Pay / Jko (街口/全聯)',
-    upi: 'UPI',
-    credit_card: 'Credit Card (信用卡)',
-    debit_card: 'Debit Card',
-    net_banking: 'Net Banking',
-    wallet: 'Wallet',
-    bank_transfer: 'Bank Transfer / ATM (轉帳)',
-    cheque: 'Cheque',
-    other: 'Other',
-  }
-  return labels[method] || method
+  const { countryCode, language } = useCountryStore.getState()
+  return getLocalizedPaymentMethodLabel(method, countryCode, language)
 }
 
 export function transactionTypeColor(type: string): string {

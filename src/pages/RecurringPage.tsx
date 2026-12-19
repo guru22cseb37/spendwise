@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { format, parseISO, addMonths } from 'date-fns'
 import { useAuthStore } from '@/stores/authStore'
+import { useLocalization } from '@/stores/countryStore'
 import { useTransactionStore } from '@/stores/transactionStore'
 import { RecurringTransaction, RecurringFrequency, TransactionType, PaymentMethod } from '@/types'
 import { formatCurrency } from '@/lib/calculations'
@@ -151,8 +152,8 @@ export default function RecurringPage() {
   const [nextDueDate, setNextDueDate] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const currency = profile?.currency || 'TWD'
-  const locale = profile?.locale || (currency === 'TWD' ? 'zh-TW' : 'en-IN')
+  const { currencyCode, isTaiwan, locale } = useLocalization()
+  const currency = currencyCode
   const secondaryCurrency = currency === 'TWD' ? 'INR' : 'TWD'
 
   useEffect(() => {
@@ -321,12 +322,14 @@ export default function RecurringPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Recurring Bills & Subscriptions</h1>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-              🇹🇼 Taiwan & 🇮🇳 Rupee Dual
+            <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-white/[0.06] text-zinc-300 border border-white/10">
+              {isTaiwan ? '🇹🇼 TWD NT$' : '🇮🇳 INR ₹'}
             </span>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Keep track of monthly rent, TPASS transit, telecom, utilities, and recurring income.
+            {isTaiwan
+              ? 'Keep track of monthly rent, transit, telecom, utilities, and recurring income.'
+              : 'Keep track of monthly rent, utilities, mobile plans, EMIs, and recurring income.'}
           </p>
         </div>
 
@@ -349,7 +352,7 @@ export default function RecurringPage() {
             size="sm"
             onClick={handleResetDefaults}
             className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            title="Reset to recommended Taiwan subscriptions"
+            title={isTaiwan ? 'Load sample recurring items' : 'Load sample recurring bills'}
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Load Samples
@@ -383,12 +386,14 @@ export default function RecurringPage() {
             </div>
 
             <div className="text-right">
-              <p className="text-2xl font-black text-rose-400 tabular-nums">
+              <p className="text-2xl font-black text-red-400 tabular-nums">
                 {formatCurrency(totalMonthlyCommitment, currency, locale)}
               </p>
-              <p className="text-xs text-muted-foreground">
-                ≈ {formatCurrency(Math.round(convertAmount(totalMonthlyCommitment / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
-              </p>
+              {isTaiwan && (
+                <p className="text-xs text-muted-foreground">
+                  ≈ {formatCurrency(Math.round(convertAmount(totalMonthlyCommitment / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -407,7 +412,9 @@ export default function RecurringPage() {
             <div>
               <h2 className="text-lg font-semibold text-foreground">No Recurring Items Logged</h2>
               <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-                Track your Taiwan apartment rent, TPASS 1200 transit, phone bills, or monthly income.
+                {isTaiwan
+                  ? 'Track your rent, transit pass, telecom bills, or monthly income.'
+                  : 'Track your house rent, broadband, mobile plans, EMIs, or monthly income.'}
               </p>
             </div>
             <div className="flex items-center justify-center gap-3">
@@ -474,13 +481,15 @@ export default function RecurringPage() {
                         <div className="text-right">
                           <p className={cn(
                             'text-base font-black tabular-nums tracking-tight',
-                            r.type === 'income' ? 'text-emerald-400' : 'text-foreground'
+                            r.type === 'income' ? 'text-zinc-100' : 'text-foreground'
                           )}>
                             {r.type === 'income' ? '+' : '-'}{formatCurrency(r.amount_minor, currency, locale)}
                           </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            ≈ {formatCurrency(Math.round(convertAmount(r.amount_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
-                          </p>
+                          {isTaiwan && (
+                            <p className="text-[11px] text-muted-foreground">
+                              ≈ {formatCurrency(Math.round(convertAmount(r.amount_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
+                            </p>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1">
@@ -566,7 +575,11 @@ export default function RecurringPage() {
                 <Label htmlFor="rec-merchant">Merchant / Name</Label>
                 <Input
                   id="rec-merchant"
-                  placeholder="e.g. Taipei Rent, TPASS 1200, Chunghwa Telecom, Gym"
+                  placeholder={
+                    isTaiwan
+                      ? 'e.g. Apartment Rent, Transit Pass, Telecom, Gym'
+                      : 'e.g. House Rent, Broadband, Mobile Plan, Gym'
+                  }
                   value={merchant}
                   onChange={e => setMerchant(e.target.value)}
                   className="text-sm font-medium"
@@ -578,9 +591,9 @@ export default function RecurringPage() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="rec-amount">Amount ({currency})</Label>
-                  {parsedAmount > 0 && (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-primary/10 text-primary">
-                      ≈ {secondaryCurrency === 'INR' ? '₹' : 'NT$'} {convertedAmount.toLocaleString()} {secondaryCurrency}
+                  {isTaiwan && parsedAmount > 0 && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white/[0.06] text-zinc-300">
+                      ≈ ₹{convertedAmount.toLocaleString('en-IN')} INR
                     </span>
                   )}
                 </div>
@@ -625,11 +638,23 @@ export default function RecurringPage() {
                     onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
                     className="w-full rounded-xl border border-border bg-card p-2 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   >
-                    <option value="easycard">悠遊卡 EasyCard</option>
-                    <option value="line_pay">LINE Pay</option>
-                    <option value="bank_transfer">ATM 轉帳 / Transfer</option>
-                    <option value="credit_card">Credit Card</option>
-                    <option value="cash">Cash 現金</option>
+                    {isTaiwan ? (
+                      <>
+                        <option value="easycard">EasyCard</option>
+                        <option value="line_pay">LINE Pay</option>
+                        <option value="bank_transfer">ATM Transfer</option>
+                        <option value="credit_card">Credit Card</option>
+                        <option value="cash">Cash</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="upi">UPI</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="credit_card">Credit Card</option>
+                        <option value="debit_card">Debit Card</option>
+                        <option value="cash">Cash</option>
+                      </>
+                    )}
                   </select>
                 </div>
               </div>

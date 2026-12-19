@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Repeat, AlertCircle } from 'lucide-react'
 import { useTransactionStore } from '@/stores/transactionStore'
-import { formatINR } from '@/lib/smartMoneyEngine'
+import { useLocalization } from '@/stores/countryStore'
+import { formatMarketCurrency } from '@/lib/localization'
 import { Button } from '@/components/ui/button'
 
 export default function SubscriptionsPage() {
   const { transactions } = useTransactionStore()
+  const { countryCode, language } = useLocalization()
+  const fmt = (m: number) => formatMarketCurrency(m, countryCode, language)
   const [flagged, setFlagged] = useState<Record<string, boolean>>({})
 
   const detected = useMemo(() => {
@@ -52,8 +55,8 @@ export default function SubscriptionsPage() {
           <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Estimated Monthly Recurring Burn
           </span>
-          <p className="mt-2 text-3xl font-semibold text-foreground">
-            {formatINR(totalMonthlyBurn)}
+          <p className="mt-2 text-3xl font-semibold text-foreground tabular-nums">
+            {fmt(totalMonthlyBurn)}
           </p>
         </div>
         <Repeat className="h-8 w-8 text-emerald-600 opacity-80" />
@@ -85,8 +88,8 @@ export default function SubscriptionsPage() {
                   )}
                 </div>
                 <div className="text-right space-y-2">
-                  <p className="text-base font-semibold text-foreground">
-                    {formatINR(sub.latestAmount)}/mo
+                  <p className="text-base font-semibold text-foreground tabular-nums">
+                    {fmt(sub.latestAmount)}/mo
                   </p>
                   <Button
                     size="sm"

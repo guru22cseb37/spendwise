@@ -19,12 +19,13 @@ import {
 import { format, subMonths, addMonths, isSameMonth } from 'date-fns'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/stores/authStore'
+import { useLocalization } from '@/stores/countryStore'
 import { useTransactionStore } from '@/stores/transactionStore'
 import { useBudgetStore, BudgetFormData } from '@/stores/budgetStore'
 import { useUIStore } from '@/stores/uiStore'
 import { Budget, BudgetStatus, BudgetPeriod } from '@/types'
 import { computeBudgetStatus, formatCurrency, formatPercent } from '@/lib/calculations'
-import { convertAmount, formatDualCurrencyBadge } from '@/lib/currency'
+import { convertAmount } from '@/lib/currency'
 import { exportCSV, exportPrintablePDFReport } from '@/lib/reports'
 import { TransactionItem } from '@/components/transactions/TransactionItem'
 import { Button } from '@/components/ui/button'
@@ -65,8 +66,8 @@ export default function BudgetsPage() {
   const [alertThreshold, setAlertThreshold] = useState('90')
   const [submitting, setSubmitting] = useState(false)
 
-  const currency = profile?.currency || 'TWD'
-  const locale = profile?.locale || (currency === 'TWD' ? 'zh-TW' : 'en-IN')
+  const { countryCode, currencyCode, isTaiwan, locale } = useLocalization()
+  const currency = currencyCode
   const secondaryCurrency = currency === 'TWD' ? 'INR' : 'TWD'
 
   const { addToast } = useUIStore()
@@ -154,9 +155,9 @@ export default function BudgetsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Budgets & Limits</h1>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-              🇹🇼 NT$ & 🇮🇳 ₹ Active
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Budgets &amp; Limits</h1>
+            <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-white/[0.06] text-zinc-300 border border-white/10">
+              {isTaiwan ? '🇹🇼 TWD NT$' : '🇮🇳 INR ₹'}
             </span>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
@@ -183,7 +184,7 @@ export default function BudgetsPage() {
             size="sm"
             onClick={() => resetDefaults(user?.id || 'local-user')}
             className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            title="Reset to recommended Taiwan & India budgets"
+            title={isTaiwan ? 'Reset to recommended Taiwan budgets' : 'Load sample budgets'}
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Load Samples
@@ -276,9 +277,11 @@ export default function BudgetsPage() {
               <p className="text-xl font-bold text-foreground mt-0.5 tabular-nums">
                 {formatCurrency(totalBudgeted, currency, locale)}
               </p>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                ≈ {formatCurrency(Math.round(convertAmount(totalBudgeted / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
-              </p>
+              {isTaiwan && (
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  ≈ {formatCurrency(Math.round(convertAmount(totalBudgeted / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
+                </p>
+              )}
             </div>
             <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
               <PieChart className="h-5 w-5" />
@@ -307,12 +310,14 @@ export default function BudgetsPage() {
           <CardContent className="p-4 flex items-center justify-between">
             <div>
               <p className="text-xs text-muted-foreground font-medium">Remaining Safe Buffer</p>
-              <p className="text-xl font-bold text-emerald-400 mt-0.5 tabular-nums">
+              <p className="text-xl font-bold text-foreground mt-0.5 tabular-nums">
                 {formatCurrency(overallRemaining, currency, locale)}
               </p>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                ≈ {formatCurrency(Math.round(convertAmount(overallRemaining / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
-              </p>
+              {isTaiwan && (
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  ≈ {formatCurrency(Math.round(convertAmount(overallRemaining / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
+                </p>
+              )}
             </div>
             <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400">
               <CheckCircle2 className="h-5 w-5" />
@@ -337,7 +342,7 @@ export default function BudgetsPage() {
             <div>
               <h2 className="text-lg font-semibold text-foreground">No Budgets Set Yet</h2>
               <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-                Set a monthly budget (e.g. NT$ 25,000) or weekly limit (e.g. NT$ 6,000) to keep your Taiwan living costs under control.
+                Set a monthly budget (e.g. {isTaiwan ? 'NT$25,000' : '₹25,000'}) or weekly limit (e.g. {isTaiwan ? 'NT$6,000' : '₹6,000'}) to keep your spending under control.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-sm mx-auto pt-2">
@@ -409,18 +414,22 @@ export default function BudgetsPage() {
                           <p className="text-2xl font-black tabular-nums tracking-tight text-foreground">
                             {formatCurrency(bs.spent_minor, currency, locale)}
                           </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            ≈ {formatCurrency(Math.round(convertAmount(bs.spent_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
-                          </p>
+                          {isTaiwan && (
+                            <p className="text-[11px] text-muted-foreground">
+                              ≈ {formatCurrency(Math.round(convertAmount(bs.spent_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
+                            </p>
+                          )}
                         </div>
                         <div className="text-right">
                           <p className="text-xs text-muted-foreground font-medium">Allocated Limit</p>
                           <p className="text-sm font-bold text-muted-foreground tabular-nums">
                             {formatCurrency(bs.budget.total_minor, currency, locale)}
                           </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            ≈ {formatCurrency(Math.round(convertAmount(bs.budget.total_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
-                          </p>
+                          {isTaiwan && (
+                            <p className="text-[11px] text-muted-foreground">
+                              ≈ {formatCurrency(Math.round(convertAmount(bs.budget.total_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -461,7 +470,7 @@ export default function BudgetsPage() {
                       {bs.status === 'exceeded' && (
                         <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-400 flex items-center gap-2">
                           <AlertTriangle className="h-4 w-4 shrink-0" />
-                          <span>Budget exceeded by {formatCurrency(bs.spent_minor - bs.budget.total_minor, currency, locale)}! Check Taiwan grocery/transport hacks.</span>
+                          <span>Budget exceeded by {formatCurrency(bs.spent_minor - bs.budget.total_minor, currency, locale)}. Review non-essential spending to get back on track.</span>
                         </div>
                       )}
                     </CardContent>
@@ -487,7 +496,10 @@ export default function BudgetsPage() {
               </span>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Total Spent this month: <strong className="text-foreground">{formatCurrency(monthExpenses, currency, locale)}</strong> (≈ {formatCurrency(Math.round(convertAmount(monthExpenses / 100, currency, secondaryCurrency) * 100), secondaryCurrency)})
+              Total Spent this month: <strong className="text-foreground">{formatCurrency(monthExpenses, currency, locale)}</strong>
+              {isTaiwan && (
+                <> (≈ {formatCurrency(Math.round(convertAmount(monthExpenses / 100, currency, secondaryCurrency) * 100), secondaryCurrency)})</>
+              )}
             </p>
           </div>
 
@@ -599,9 +611,9 @@ export default function BudgetsPage() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="budget-amount">Budget Amount ({currency})</Label>
-                  {parsedAmount > 0 && (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-primary/10 text-primary">
-                      ≈ {secondaryCurrency === 'INR' ? '₹' : 'NT$'} {convertedAmount.toLocaleString()} {secondaryCurrency}
+                  {countryCode === 'TW' && parsedAmount > 0 && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white/[0.06] text-zinc-300">
+                      ≈ ₹{convertedAmount.toLocaleString('en-IN')} INR
                     </span>
                   )}
                 </div>
@@ -622,7 +634,9 @@ export default function BudgetsPage() {
                   />
                 </div>
                 <div className="flex items-center gap-2 pt-1">
-                  <span className="text-[11px] text-muted-foreground">Quick Taiwan presets:</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {isTaiwan ? 'Quick presets:' : 'Quick presets (₹):'}
+                  </span>
                   {(period === 'monthly' ? [15000, 25000, 35000] : [3500, 6000, 8000]).map(val => (
                     <button
                       key={val}

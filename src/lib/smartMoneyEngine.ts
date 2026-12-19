@@ -1,5 +1,11 @@
 import { Transaction, Budget, SavingsGoal, Category } from '@/types'
 import { getDirectRate } from '@/lib/currency'
+import {
+  CountryCode,
+  LanguageCode,
+  formatMarketCurrency,
+  getLocalizedCategoryLabel,
+} from '@/lib/localization'
 
 export interface SavingOpportunity {
   id: string
@@ -38,13 +44,8 @@ export function convertMinor(minor: number, fromCurrency: string, toCurrency: st
 }
 
 export function formatMoney(minor: number, currency: string = 'INR'): string {
-  const major = Math.round(minor / 100)
-  const locale = currency === 'TWD' ? 'zh-TW' : 'en-IN'
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: currency || 'INR',
-    maximumFractionDigits: 0,
-  }).format(major)
+  const country: CountryCode = currency === 'TWD' ? 'TW' : 'IN'
+  return formatMarketCurrency(minor, country, country === 'TW' ? 'en' : 'en')
 }
 
 export function formatINR(minor: number, currency: string = 'INR'): string {
@@ -67,8 +68,12 @@ export function calculateSafeToSpend(
   budgets: Budget[],
   goals: SavingsGoal[],
   openingBalanceMinor: number = 0,
-  customReserveMinor: number = 0
+  customReserveMinor: number = 0,
+  countryCode: CountryCode = 'IN',
+  language: LanguageCode = 'en'
 ): SafeToSpendResult {
+  const currency = countryCode === 'TW' ? 'TWD' : 'INR'
+  const fmt = (m: number) => formatMarketCurrency(m, countryCode, language)
   const now = new Date()
   const currentMonth = getMonthPrefix(now)
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
@@ -77,10 +82,10 @@ export function calculateSafeToSpend(
   const monthTx = transactions.filter((t) => t.date.startsWith(currentMonth))
   const monthlyIncomeMinor = monthTx
     .filter((t) => t.type === 'income')
-    .reduce((sum, t) => sum + t.amount_minor, 0)
+    .reduce((sum, t) => sum + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
   const monthlyExpenseMinor = monthTx
     .filter((t) => t.type === 'expense')
-    .reduce((sum, t) => sum + t.amount_minor, 0)
+    .reduce((sum, t) => sum + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
 
   const totalBudgetMinor = budgets
     .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
@@ -91,17 +96,22 @@ export function calculateSafeToSpend(
     0
   )
 
-  // Use remaining budget if budgets are set, otherwise use net available monthly cashflow
   let availablePoolMinor = 0
   let explanation = ''
 
   if (totalBudgetMinor > 0) {
     availablePoolMinor = Math.max(0, totalBudgetMinor - monthlyExpenseMinor - customReserveMinor)
-    explanation = `Based on ${formatINR(totalBudgetMinor)} monthly budget minus ${formatINR(monthlyExpenseMinor)} spent, divided across ${remainingDays} days left.`
+    explanation =
+      countryCode === 'TW' && language === 'zh-TW'
+        ? `依據本月預算 ${fmt(totalBudgetMinor)} 扣除已花費 ${fmt(monthlyExpenseMinor)}，平均分配至剩餘 ${remainingDays} 天。`
+        : `Based on ${fmt(totalBudgetMinor)} monthly budget minus ${fmt(monthlyExpenseMinor)} spent, divided across ${remainingDays} days left.`
   } else {
     const basePool = monthlyIncomeMinor > 0 ? monthlyIncomeMinor : openingBalanceMinor
     availablePoolMinor = Math.max(0, basePool - monthlyExpenseMinor - reservedForGoalsMinor - customReserveMinor)
-    explanation = `Based on ${formatINR(basePool)} available funds minus ${formatINR(monthlyExpenseMinor)} spent and ${formatINR(reservedForGoalsMinor)} goal reserves over ${remainingDays} days.`
+    explanation =
+      countryCode === 'TW' && language === 'zh-TW'
+        ? `依據可用資金 ${fmt(basePool)} 扣除已花費 ${fmt(monthlyExpenseMinor)} 與目標預留 ${fmt(reservedForGoalsMinor)}，平均分配至剩餘 ${remainingDays} 天。`
+        : `Based on ${fmt(basePool)} available funds minus ${fmt(monthlyExpenseMinor)} spent and ${fmt(reservedForGoalsMinor)} goal reserves over ${remainingDays} days.`
   }
 
   const dailyLimitMinor = Math.round(availablePoolMinor / remainingDays)
@@ -119,8 +129,14 @@ export function calculateSafeToSpend(
 
 export function calculateSpendingHealth(
   transactions: Transaction[],
-  budgets: Budget[]
+  budgets: Budget[],
+  countryCode: CountryCode = 'IN',
+  language: LanguageCode = 'en'
 ): SpendingHealthResult {
+  const currency = countryCode === 'TW' ? 'TWD' : 'INR'
+  const fmt = (m: number) => formatMarketCurrency(m, countryCode, language)
+  const isZh = countryCode === 'TW' && language === 'zh-TW'
+
   const now = new Date()
   const currentMonth = getMonthPrefix(now)
   const prevMonth = getPreviousMonthPrefix(now)
@@ -128,9 +144,15 @@ export function calculateSpendingHealth(
   const currTx = transactions.filter((t) => t.date.startsWith(currentMonth))
   const prevTx = transactions.filter((t) => t.date.startsWith(prevMonth))
 
-  const currIncome = currTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount_minor, 0)
-  const currExpense = currTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount_minor, 0)
-  const prevExpense = prevTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount_minor, 0)
+  const currIncome = currTx
+    .filter((t) => t.type === 'income')
+    .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
+  const currExpense = currTx
+    .filter((t) => t.type === 'expense')
+    .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
+  const prevExpense = prevTx
+    .filter((t) => t.type === 'expense')
+    .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
 
   const totalBudget = budgets
     .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
@@ -160,33 +182,53 @@ export function calculateSpendingHealth(
 
   const insights: string[] = []
   if (totalBudget > 0) {
-    insights.push(`You've spent ${budgetUsedPercent}% of your monthly budget.`)
+    insights.push(
+      isZh
+        ? `您已使用本月預算的 ${budgetUsedPercent}%。`
+        : `You've spent ${budgetUsedPercent}% of your monthly budget.`
+    )
   }
   if (monthOverMonthPercent !== null) {
     if (monthOverMonthPercent < 0) {
-      insights.push(`Your spending is ${Math.abs(monthOverMonthPercent)}% lower than last month.`)
+      insights.push(
+        isZh
+          ? `本月支出比上月減少 ${Math.abs(monthOverMonthPercent)}%。`
+          : `Your spending is ${Math.abs(monthOverMonthPercent)}% lower than last month.`
+      )
     } else if (monthOverMonthPercent > 0) {
-      insights.push(`Your spending is ${monthOverMonthPercent}% higher than last month.`)
+      insights.push(
+        isZh
+          ? `本月支出比上月增加 ${monthOverMonthPercent}%。`
+          : `Your spending is ${monthOverMonthPercent}% higher than last month.`
+      )
     }
   }
   if (currIncome > currExpense) {
-    insights.push(`You have ${formatINR(currIncome - currExpense)} net savings so far this month.`)
+    insights.push(
+      isZh
+        ? `本月目前淨儲蓄為 ${fmt(currIncome - currExpense)}。`
+        : `You have ${fmt(currIncome - currExpense)} net savings so far this month.`
+    )
   }
   if (insights.length === 0) {
-    insights.push('Add your income and expenses to unlock real-time spending health insights.')
+    insights.push(
+      isZh
+        ? '新增您的收入與支出，即可解鎖即時財務健康分析。'
+        : 'Add your income and expenses to unlock real-time spending health insights.'
+    )
   }
 
   let status: SpendingHealthResult['status'] = 'good'
-  let headline = "You're on track this month."
+  let headline = isZh ? '本月財務狀況保持良好。' : "You're on track this month."
   if (score >= 85) {
     status = 'excellent'
-    headline = "You're doing great this month."
+    headline = isZh ? '本月表現非常出色。' : "You're doing great this month."
   } else if (score < 50) {
     status = 'overspending'
-    headline = 'Spending is above your target pace.'
+    headline = isZh ? '支出速度高於預期目標。' : 'Spending is above your target pace.'
   } else if (score < 70) {
     status = 'caution'
-    headline = 'Watch your discretionary spending.'
+    headline = isZh ? '請留意非必要支出。' : 'Watch your discretionary spending.'
   }
 
   return {
@@ -202,8 +244,14 @@ export function calculateSpendingHealth(
 
 export function detectSavingOpportunities(
   transactions: Transaction[],
-  categories: Category[]
+  categories: Category[],
+  countryCode: CountryCode = 'IN',
+  language: LanguageCode = 'en'
 ): SavingOpportunity[] {
+  const currency = countryCode === 'TW' ? 'TWD' : 'INR'
+  const fmt = (m: number) => formatMarketCurrency(m, countryCode, language)
+  const isZh = countryCode === 'TW' && language === 'zh-TW'
+
   const now = new Date()
   const currentMonth = getMonthPrefix(now)
   const prevMonth = getPreviousMonthPrefix(now)
@@ -216,32 +264,38 @@ export function detectSavingOpportunities(
   const prevByCat: Record<string, number> = {}
 
   for (const tx of currExpenses) {
-    const cid = tx.category_id || 'other'
+    const cid = tx.category_id || 'cat-other'
+    const converted = convertMinor(tx.amount_minor, tx.currency || currency, currency)
     if (!currByCat[cid]) currByCat[cid] = { total: 0, count: 0 }
-    currByCat[cid].total += tx.amount_minor
+    currByCat[cid].total += converted
     currByCat[cid].count += 1
   }
 
   for (const tx of prevExpenses) {
-    const cid = tx.category_id || 'other'
-    prevByCat[cid] = (prevByCat[cid] || 0) + tx.amount_minor
+    const cid = tx.category_id || 'cat-other'
+    const converted = convertMinor(tx.amount_minor, tx.currency || currency, currency)
+    prevByCat[cid] = (prevByCat[cid] || 0) + converted
   }
 
   const opportunities: SavingOpportunity[] = []
 
   for (const [cid, stats] of Object.entries(currByCat)) {
     if (stats.total <= 0) continue
-    const catName = catMap[cid]?.name || 'General'
+    const rawName = catMap[cid]?.name || cid
+    const catName = getLocalizedCategoryLabel(rawName, countryCode, language)
     const prevTotal = prevByCat[cid] || 0
     const percentChange = prevTotal > 0 ? Math.round(((stats.total - prevTotal) / prevTotal) * 100) : null
 
-    // Suggest a realistic 15-25% reduction on top spending categories
     const reductionRate = stats.count >= 5 ? 0.25 : 0.15
     const potentialMonthlySavingsMinor = Math.round(stats.total * reductionRate)
 
-    let reason = `You've spent ${formatINR(stats.total)} across ${stats.count} transaction${stats.count > 1 ? 's' : ''} this month.`
+    let reason = isZh
+      ? `本月已在「${catName}」支出 ${fmt(stats.total)}（共 ${stats.count} 筆）。`
+      : `You've spent ${fmt(stats.total)} across ${stats.count} transaction${stats.count > 1 ? 's' : ''} this month.`
     if (percentChange !== null && percentChange > 15) {
-      reason = `Your ${catName.toLowerCase()} expenses increased by ${percentChange}% compared to last month.`
+      reason = isZh
+        ? `「${catName}」本月支出較上月增加 ${percentChange}%。`
+        : `Your ${catName.toLowerCase()} expenses increased by ${percentChange}% compared to last month.`
     }
 
     opportunities.push({
@@ -250,10 +304,11 @@ export function detectSavingOpportunities(
       actualMinor: stats.total,
       previousMinor: prevTotal,
       percentChange,
-      suggestedReductionLabel:
-        stats.count >= 4
-          ? `Cut ${Math.max(1, Math.floor(stats.count * 0.25))} ${catName.toLowerCase()} purchases this month.`
-          : `Trim ${Math.round(reductionRate * 100)}% of ${catName.toLowerCase()} spending.`,
+      suggestedReductionLabel: isZh
+        ? `嘗試減少 ${Math.round(reductionRate * 100)}% 的「${catName}」支出。`
+        : stats.count >= 4
+        ? `Cut ${Math.max(1, Math.floor(stats.count * 0.25))} ${catName.toLowerCase()} purchases this month.`
+        : `Trim ${Math.round(reductionRate * 100)}% of ${catName.toLowerCase()} spending.`,
       potentialMonthlySavingsMinor,
       reason,
     })

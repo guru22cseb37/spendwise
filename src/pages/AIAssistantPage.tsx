@@ -17,6 +17,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
+import { useLocalization } from '@/stores/countryStore'
 import { useTransactionStore } from '@/stores/transactionStore'
 import { buildMonthlyFinancials, buildCategoryBreakdown, formatCurrency } from '@/lib/calculations'
 import { getDirectRate } from '@/lib/currency'
@@ -74,8 +75,16 @@ const TAIWAN_PROMPT_CHIPS = [
   },
 ]
 
+const INDIA_PROMPT_CHIPS = [
+  { icon: '📊', label: 'Monthly summary', query: 'Summarize my spending and savings this month in INR.' },
+  { icon: '🍽️', label: 'Cut food spending', query: 'How can I reduce my food and dining expenses this month?' },
+  { icon: '🎯', label: 'Budget check', query: 'Am I staying within my monthly budget? What should I adjust?' },
+  { icon: '💰', label: 'Savings plan', query: 'Suggest a practical monthly savings plan based on my transactions.' },
+]
+
 export default function AIAssistantPage() {
   const { profile, updateProfile } = useAuthStore()
+  const { countryCode, currencyCode, isTaiwan, locale } = useLocalization()
   const { transactions } = useTransactionStore()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -83,10 +92,10 @@ export default function AIAssistantPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
-  const currency = profile?.currency || 'TWD'
-  const locale = profile?.locale || (currency === 'TWD' ? 'zh-TW' : 'en-IN')
+  const currency = currencyCode
   const secondaryCurrency = currency === 'TWD' ? 'INR' : 'TWD'
   const rate = getDirectRate(currency, secondaryCurrency)
+  const activeChips = isTaiwan ? TAIWAN_PROMPT_CHIPS : INDIA_PROMPT_CHIPS
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -177,7 +186,9 @@ export default function AIAssistantPage() {
         }
       }
 
-      const systemMessage = `${TAIWAN_FINANCIAL_SYSTEM_PROMPT}${locationContext}
+      const systemMessage = isTaiwan
+        ? `${TAIWAN_FINANCIAL_SYSTEM_PROMPT}${locationContext}`
+        : `You are SpendWise AI Financial Coach for India. Always use Indian Rupees (₹ / INR) and Indian numbering format. Never mention Taiwan, TWD, NT$, or Chinese labels.${locationContext}
 
 PAN-INDIA & LOCAL DISCOVERY EXPERTISE:
 - You are an expert on all 28 Indian states, 8 Union Territories, and every major and tier-2/3 city in India (including Chennai, Bengaluru/Bangalore, Mumbai, Delhi NCR, Hyderabad, Pune, Kolkata, Kochi, Jaipur, Ahmedabad, Coimbatore, Madurai, etc.).
@@ -242,7 +253,9 @@ CRITICAL INSTRUCTION:
     const userMsg: Message = {
       id: crypto.randomUUID(),
       role: 'user',
-      content: '⚡ Generate comprehensive spending summary and Taiwan savings analysis',
+      content: isTaiwan
+        ? '⚡ Generate a comprehensive spending summary and savings analysis in TWD'
+        : '⚡ Generate a comprehensive spending summary and savings analysis in INR',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
     setMessages(prev => [...prev, userMsg])
@@ -303,7 +316,9 @@ CRITICAL INSTRUCTION:
               </span>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Specialized in Taiwan Living, TWD (NT$) & INR (₹) Dual-Currency, and Smart Savings
+              {isTaiwan
+                ? 'Personalized TWD spending analysis and saving strategies'
+                : 'Personalized INR spending analysis, budgeting, and saving strategies'}
             </p>
           </div>
         </div>
@@ -338,24 +353,26 @@ CRITICAL INSTRUCTION:
         {messages.length === 0 ? (
           <div className="space-y-5 my-auto py-4">
             {/* Welcome banner */}
-            <div className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-5 space-y-3">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-3">
               <div className="flex items-center gap-2.5">
-                <span className="text-2xl">🇹🇼 🇮🇳</span>
+                <span className="text-2xl">{isTaiwan ? '🇹🇼' : '🇮🇳'}</span>
                 <div>
                   <h3 className="font-bold text-base text-foreground">
-                    Your Taiwan & Cross-Border Money Coach is Ready
+                    Your Financial Coach is Ready
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Powered by high-speed Groq AI (Llama 3 / 120B). Ask anything about your expenses, living affordably in Taiwan, or converting between NT$ and ₹.
+                    {isTaiwan
+                      ? 'Ask anything about your TWD expenses, budgets, and savings goals.'
+                      : 'Ask anything about your INR expenses, budgets, and savings goals.'}
                   </p>
                 </div>
               </div>
 
               {/* Financial snapshot pill */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-primary/15 text-xs">
-                <div className="p-2 rounded-xl bg-card/60 border border-border/50">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-white/[0.06] text-xs">
+                <div className="p-2.5 rounded-xl bg-card/60 border border-white/[0.06]">
                   <span className="text-muted-foreground text-[11px] block">This Month Spend</span>
-                  <span className="font-bold text-foreground mt-0.5 block">
+                  <span className="font-bold text-foreground mt-0.5 block tabular-nums">
                     {formatCurrency(
                       buildMonthlyFinancials(transactions, new Date().getFullYear(), new Date().getMonth()).total_expenses_minor,
                       currency,
@@ -363,22 +380,16 @@ CRITICAL INSTRUCTION:
                     )}
                   </span>
                 </div>
-                <div className="p-2 rounded-xl bg-card/60 border border-border/50">
-                  <span className="text-muted-foreground text-[11px] block">Exchange Rate</span>
+                <div className="p-2.5 rounded-xl bg-card/60 border border-white/[0.06]">
+                  <span className="text-muted-foreground text-[11px] block">Active Currency</span>
                   <span className="font-bold text-foreground mt-0.5 block">
-                    1 {currency} ≈ {rate.toFixed(2)} {secondaryCurrency}
+                    {isTaiwan ? 'TWD (NT$)' : 'INR (₹)'}
                   </span>
                 </div>
-                <div className="p-2 rounded-xl bg-card/60 border border-border/50">
+                <div className="p-2.5 rounded-xl bg-card/60 border border-white/[0.06]">
                   <span className="text-muted-foreground text-[11px] block">Transactions</span>
-                  <span className="font-bold text-foreground mt-0.5 block">
+                  <span className="font-bold text-foreground mt-0.5 block tabular-nums">
                     {transactions.length} recorded
-                  </span>
-                </div>
-                <div className="p-2 rounded-xl bg-card/60 border border-border/50">
-                  <span className="text-muted-foreground text-[11px] block">Taiwan Receipts</span>
-                  <span className="font-bold text-emerald-400 mt-0.5 block">
-                    統一發票 Active 🧾
                   </span>
                 </div>
               </div>
@@ -387,10 +398,10 @@ CRITICAL INSTRUCTION:
             {/* Quick Prompts Grid */}
             <div className="space-y-2.5">
               <p className="text-xs font-semibold text-muted-foreground tracking-wide uppercase px-1">
-                Instant Taiwan & Savings Prompts
+                {isTaiwan ? 'Quick Prompts' : 'Quick Prompts'}
               </p>
               <div className="grid sm:grid-cols-2 gap-2.5">
-                {TAIWAN_PROMPT_CHIPS.map((chip, i) => (
+                {activeChips.map((chip, i) => (
                   <button
                     key={i}
                     onClick={() => sendMessage(chip.query)}
@@ -470,7 +481,7 @@ CRITICAL INSTRUCTION:
                 />
               ))}
             </div>
-            <span>Analyzing your expenses and generating tailored Taiwan financial advice…</span>
+            <span>Analyzing your expenses and generating tailored financial advice…</span>
           </div>
         )}
 
@@ -483,7 +494,11 @@ CRITICAL INSTRUCTION:
           <Input
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="Ask about spending, saving money in Taiwan, receipts, remittance to India…"
+            placeholder={
+              isTaiwan
+                ? 'Ask about your TWD spending, budgets, or savings goals…'
+                : 'Ask about your INR spending, budgets, or savings goals…'
+            }
             onKeyDown={e => e.key === 'Enter' && !e.shiftKey && sendMessage(input)}
             disabled={loading}
             aria-label="Message input"

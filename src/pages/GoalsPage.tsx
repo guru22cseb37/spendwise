@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAuthStore } from '@/stores/authStore'
+import { useLocalization } from '@/stores/countryStore'
 import { useGoalStore, GoalFormData } from '@/stores/goalStore'
 import { SavingsGoal, GoalProgress } from '@/types'
 import { computeGoalProgress, formatCurrency, formatPercent } from '@/lib/calculations'
@@ -66,8 +67,8 @@ export default function GoalsPage() {
   // Deposit modal state
   const [depositAmountStr, setDepositAmountStr] = useState('1000')
 
-  const currency = profile?.currency || 'TWD'
-  const locale = profile?.locale || (currency === 'TWD' ? 'zh-TW' : 'en-IN')
+  const { countryCode, currencyCode, isTaiwan, locale } = useLocalization()
+  const currency = currencyCode
   const secondaryCurrency = currency === 'TWD' ? 'INR' : 'TWD'
 
   useEffect(() => {
@@ -131,8 +132,8 @@ export default function GoalsPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Savings Goals</h1>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              🇹🇼 NT$ & 🇮🇳 ₹ Dual-Tracking
+            <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-white/[0.06] text-zinc-300 border border-white/10">
+              {isTaiwan ? '🇹🇼 TWD NT$' : '🇮🇳 INR ₹'}
             </span>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
@@ -206,9 +207,11 @@ export default function GoalsPage() {
             <div className="flex justify-between text-xs text-muted-foreground tabular-nums pt-1">
               <span>
                 Saved: <strong className="text-foreground">{formatCurrency(totalSaved, currency, locale)}</strong>
-                <span className="opacity-70 ml-1">
-                  (≈ {formatCurrency(Math.round(convertAmount(totalSaved / 100, currency, secondaryCurrency) * 100), secondaryCurrency)})
-                </span>
+                {isTaiwan && (
+                  <span className="opacity-70 ml-1">
+                    (≈ {formatCurrency(Math.round(convertAmount(totalSaved / 100, currency, secondaryCurrency) * 100), secondaryCurrency)})
+                  </span>
+                )}
               </span>
               <span>
                 Total Target: <strong className="text-foreground">{formatCurrency(totalTarget, currency, locale)}</strong>
@@ -330,18 +333,22 @@ export default function GoalsPage() {
                             <p className="text-2xl font-black tabular-nums tracking-tight text-foreground">
                               {formatCurrency(gp.goal.current_minor, currency, locale)}
                             </p>
-                            <p className="text-[11px] text-muted-foreground">
-                              ≈ {formatCurrency(Math.round(convertAmount(gp.goal.current_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
-                            </p>
+                            {isTaiwan && (
+                              <p className="text-[11px] text-muted-foreground">
+                                ≈ {formatCurrency(Math.round(convertAmount(gp.goal.current_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
+                              </p>
+                            )}
                           </div>
                           <div className="text-right">
                             <p className="text-xs text-muted-foreground font-medium">Target</p>
                             <p className="text-sm font-bold text-muted-foreground tabular-nums">
                               {formatCurrency(gp.goal.target_minor, currency, locale)}
                             </p>
-                            <p className="text-[11px] text-muted-foreground">
-                              ≈ {formatCurrency(Math.round(convertAmount(gp.goal.target_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
-                            </p>
+                            {isTaiwan && (
+                              <p className="text-[11px] text-muted-foreground">
+                                ≈ {formatCurrency(Math.round(convertAmount(gp.goal.target_minor / 100, currency, secondaryCurrency) * 100), secondaryCurrency)}
+                              </p>
+                            )}
                           </div>
                         </div>
 
@@ -409,7 +416,9 @@ export default function GoalsPage() {
                 Create Savings Goal
               </DialogTitle>
               <DialogDescription>
-                Define your target in {currency} with automatic cross-currency {secondaryCurrency} conversion.
+                {isTaiwan
+                  ? `Define your target in ${currency} with optional ${secondaryCurrency} reference.`
+                  : `Define your savings target in ${currency}.`}
               </DialogDescription>
             </DialogHeader>
 
@@ -477,9 +486,9 @@ export default function GoalsPage() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="target-amount">Target Amount ({currency})</Label>
-                  {parsedTarget > 0 && (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-primary/10 text-primary">
-                      ≈ {secondaryCurrency === 'INR' ? '₹' : 'NT$'} {convertedTarget.toLocaleString()} {secondaryCurrency}
+                  {countryCode === 'TW' && parsedTarget > 0 && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white/[0.06] text-zinc-300">
+                      ≈ ₹{convertedTarget.toLocaleString('en-IN')} INR
                     </span>
                   )}
                 </div>

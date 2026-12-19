@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { Search, Filter, SlidersHorizontal, ArrowUpDown, Undo2, Trash2, Sparkles, Calendar, FileText, Download } from 'lucide-react'
 import { format } from 'date-fns'
 import { useAuthStore } from '@/stores/authStore'
+import { useLocalization } from '@/stores/countryStore'
 import { useTransactionStore } from '@/stores/transactionStore'
 import { useUIStore } from '@/stores/uiStore'
 import { Button } from '@/components/ui/button'
@@ -47,7 +48,8 @@ export default function TransactionsPage() {
     return true
   })
 
-  const currency = profile?.currency || 'TWD'
+  const { currencyCode, isTaiwan } = useLocalization()
+  const currency = currencyCode
   const locale = profile?.locale || 'zh-TW'
 
   const selectedMonthLabel = selectedMonthFilter === 'all'
@@ -298,24 +300,24 @@ export default function TransactionsPage() {
               <Trash2 className="h-3.5 w-3.5" />
               <span>Clear All</span>
             </Button>
-          ) : (
+          ) : isTaiwan ? (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
                 loadSampleData(user?.id)
                 addToast({
-                  title: 'Taiwan Sample Expenses Loaded 🇹🇼',
-                  description: 'Loaded realistic New Taiwan Dollar expenses.',
+                  title: 'Sample Expenses Loaded',
+                  description: 'Loaded sample TWD transactions.',
                   variant: 'success',
                 })
               }}
-              className="text-xs text-primary border-primary/30 hover:bg-primary/10 gap-1.5"
+              className="text-xs text-zinc-300 border-white/15 hover:bg-white/[0.06] gap-1.5"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Load Taiwan Samples</span>
+              <span>Load Samples</span>
             </Button>
-          )}
+          ) : null}
           <QuickAddButton />
         </div>
       </div>
@@ -497,9 +499,11 @@ export default function TransactionsPage() {
           ) : (
             <div className="py-16 text-center space-y-4">
               <p className="text-muted-foreground text-sm max-w-sm mx-auto">
-                {searchValue ? 'No transactions match your search.' : 'No transactions recorded yet. Add your first expense or load realistic Taiwan sample records!'}
+                {searchValue
+                  ? 'No transactions match your search.'
+                  : 'No transactions yet. Add your first expense or import a CSV statement.'}
               </p>
-              {!searchValue && (
+              {!searchValue && isTaiwan && (
                 <div className="flex items-center justify-center gap-3">
                   <Button
                     variant="outline"
@@ -507,15 +511,15 @@ export default function TransactionsPage() {
                     onClick={() => {
                       loadSampleData(user?.id)
                       addToast({
-                        title: 'Taiwan Sample Expenses Loaded 🇹🇼',
-                        description: 'Loaded realistic NT$ transactions.',
+                        title: 'Sample Expenses Loaded',
+                        description: 'Loaded sample TWD transactions.',
                         variant: 'success',
                       })
                     }}
-                    className="gap-2 border-primary/30 text-primary hover:bg-primary/10 text-xs font-semibold"
+                    className="gap-2 border-white/15 text-zinc-300 hover:bg-white/[0.06] text-xs font-semibold"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
-                    Load Taiwan Sample Data
+                    Load Sample Data
                   </Button>
                 </div>
               )}

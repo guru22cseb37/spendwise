@@ -20,19 +20,23 @@ import {
   CartesianGrid,
 } from 'recharts'
 import { useAuthStore } from '@/stores/authStore'
-import { useTransactionStore, formatCategoryName } from '@/stores/transactionStore'
+import { useTransactionStore } from '@/stores/transactionStore'
 import { useBudgetStore } from '@/stores/budgetStore'
 import { useGoalStore } from '@/stores/goalStore'
 import { useSaveModeStore } from '@/stores/saveModeStore'
 import { useWageStore } from '@/stores/wageStore'
 import { useOpeningBalanceStore } from '@/stores/openingBalanceStore'
+import { useLocalization } from '@/stores/countryStore'
+import {
+  formatMarketCurrency,
+  formatMarketDate,
+  getLocalizedCategoryLabel,
+} from '@/lib/localization'
 import {
   calculateSafeToSpend,
   calculateSpendingHealth,
   convertMinor,
   detectSavingOpportunities,
-  formatMoney,
-  formatINR,
   getMonthPrefix,
 } from '@/lib/smartMoneyEngine'
 import { Button } from '@/components/ui/button'
@@ -40,6 +44,7 @@ import { cn } from '@/lib/utils'
 
 export default function DashboardPage() {
   const { user, profile } = useAuthStore()
+  const { countryCode, language, currencyCode, timezone, t } = useLocalization()
   const { transactions, categories, fetchAllTransactions, fetchCategories } = useTransactionStore()
   const { budgets, fetchBudgets } = useBudgetStore()
   const { goals, fetchGoals } = useGoalStore()
@@ -48,7 +53,8 @@ export default function DashboardPage() {
   const { config: openingConfig } = useOpeningBalanceStore()
 
   const userId = user?.id || 'local-user'
-  const activeCurrency = profile?.currency || 'INR'
+  const activeCurrency = currencyCode
+  const fmt = (minor: number) => formatMarketCurrency(minor, countryCode, language)
 
   useEffect(() => {
     fetchAllTransactions(userId)
@@ -63,12 +69,12 @@ export default function DashboardPage() {
     const opening =
       openingConfig.amount_minor > 0
         ? convertMinor(openingConfig.amount_minor, openingConfig.currency, activeCurrency)
-        : convertMinor(profile?.opening_balance_minor || 0, 'INR', activeCurrency)
+        : convertMinor(profile?.opening_balance_minor || 0, activeCurrency, activeCurrency)
     const sinceDate = openingConfig.amount_minor > 0 ? openingConfig.date : ''
     const eligibleTx = sinceDate ? transactions.filter((t) => t.date >= sinceDate) : transactions
     const totalIncome = eligibleTx
       .filter((t) => t.type === 'income')
-      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || activeCurrency, activeCurrency), 0)
     const totalWageIncome = includeInDashboard
       ? wages
           .filter((w) => w.status !== 'pending' && (!sinceDate || w.work_date >= sinceDate))
@@ -76,7 +82,7 @@ export default function DashboardPage() {
       : 0
     const totalExpense = eligibleTx
       .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || activeCurrency, activeCurrency), 0)
     const totalBudgetMinor = budgets
       .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
       .reduce((s, b) => s + b.total_minor, 0)
@@ -95,11 +101,11 @@ export default function DashboardPage() {
     const monthIncomeMinor =
       monthTx
         .filter((t) => t.type === 'income')
-        .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0) +
+        .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || activeCurrency, activeCurrency), 0) +
       monthWageIncome
     const monthExpenseMinor = monthTx
       .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || 'INR', activeCurrency), 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || activeCurrency, activeCurrency), 0)
     const monthSavingsMinor = monthIncomeMinor - monthExpenseMinor
 
     return {
@@ -119,19 +125,22 @@ export default function DashboardPage() {
         transactions,
         budgets,
         goals,
-        profile?.opening_balance_minor || 0
+        profile?.opening_balance_minor || 0,
+        0,
+        countryCode,
+        language
       ),
-    [transactions, budgets, goals, profile?.opening_balance_minor]
+    [transactions, budgets, goals, profile?.opening_balance_minor, countryCode, language]
   )
 
   const health = useMemo(
-    () => calculateSpendingHealth(transactions, budgets),
-    [transactions, budgets]
+    () => calculateSpendingHealth(transactions, budgets, countryCode, language),
+    [transactions, budgets, countryCode, language]
   )
 
   const opportunities = useMemo(
-    () => detectSavingOpportunities(transactions, categories),
-    [transactions, categories]
+    () => detectSavingOpportunities(transactions, categories, countryCode, language),
+    [transactions, categories, countryCode, language]
   )
 
   const dailyChartData = useMemo(() => {
@@ -140,11 +149,14 @@ export default function DashboardPage() {
     for (const tx of monthTx) {
       const day = tx.date.slice(8, 10)
       if (!byDay[day]) byDay[day] = { day: `${day}`, expense: 0, income: 0 }
-      if (tx.type === 'expense') byDay[day].expense += Math.round(tx.amount_minor / 100)
-      else byDay[day].income += Math.round(tx.amount_minor / 100)
+      const convertedMajor = Math.round(
+        convertMinor(tx.amount_minor, tx.currency || activeCurrency, activeCurrency) / 100
+      )
+      if (tx.type === 'expense') byDay[day].expense += convertedMajor
+      else byDay[day].income += convertedMajor
     }
     return Object.values(byDay).sort((a, b) => Number(a.day) - Number(b.day))
-  }, [transactions, currentMonth])
+  }, [transactions, currentMonth, activeCurrency])
 
   const recentTransactions = useMemo(
     () => [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6),
@@ -157,27 +169,37 @@ export default function DashboardPage() {
   )
 
   const healthBadgeColor =
-    health.status === 'excellent'
-      ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-      : health.status === 'good'
-      ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-      : health.status === 'caution'
-      ? 'bg-amber-500/10 text-amber-600 border-amber-500/20'
-      : 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+    health.status === 'overspending'
+      ? 'bg-red-950/60 text-red-400 border-red-800/40'
+      : 'bg-white/[0.06] text-zinc-200 border-white/15'
+
+  const formattedToday = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat(countryCode === 'TW' ? (language === 'zh-TW' ? 'zh-TW' : 'en-TW') : 'en-IN', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: timezone,
+      }).format(new Date())
+    } catch {
+      return new Date().toDateString()
+    }
+  }, [countryCode, language, timezone])
 
   return (
     <div className="space-y-6 pb-20 md:pb-8 max-w-7xl mx-auto">
-      {/* Top Header */}
+      {/* Editorial Black Label Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
-            YOUR FINANCIAL WORLD.
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-500">
+            {t.dashboard.eyebrow}
           </p>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mt-1">
-            Money Overview
+            {t.dashboard.title}
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+          <p className="text-xs text-muted-foreground mt-1">
+            {t.dashboard.subtitle} · {formattedToday}
           </p>
         </div>
 
@@ -186,29 +208,29 @@ export default function DashboardPage() {
             variant="outline"
             size="sm"
             onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}
-            className="rounded-full gap-2 border-white/10 bg-white/5 hover:bg-white/10 text-xs"
+            className="rounded-full gap-2 border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-xs"
           >
-            <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-            Quick Entry
+            <Sparkles className="h-3.5 w-3.5 text-zinc-300" />
+            {t.dashboard.quickEntry}
             <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] rounded bg-white/10 text-muted-foreground">
               Ctrl+K
             </kbd>
           </Button>
           <Button
-            variant={saveModeEnabled ? 'default' : 'outline'}
+            variant="outline"
             size="sm"
             onClick={toggleSaveMode}
             className={cn(
               'rounded-full gap-2 transition-all',
-              saveModeEnabled && 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              saveModeEnabled && 'bg-white text-black border-white hover:bg-zinc-200'
             )}
           >
             <ShieldCheck className="h-4 w-4" />
-            {saveModeEnabled ? 'Save Mode: ON' : 'Enable Save Mode'}
+            {saveModeEnabled ? t.dashboard.saveModeOn : t.dashboard.enableSaveMode}
           </Button>
           <Link to="/save-mode">
             <Button variant="outline" size="sm" className="rounded-full">
-              Save Center
+              {t.dashboard.saveCenter}
             </Button>
           </Link>
         </div>
@@ -217,68 +239,63 @@ export default function DashboardPage() {
       {/* Hero Row: Total Balance + Safe to Spend Today */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Total Balance Card */}
-        <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-6 shadow-sm">
+        <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-6 sm:p-7 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Total Balance
+            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              {t.dashboard.totalBalance}
             </span>
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-full">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300 bg-white/[0.06] border border-white/10 px-2.5 py-1 rounded-full">
               <TrendingUp className="h-3.5 w-3.5" />
-              Live Ledger
+              {t.dashboard.liveLedger}
             </span>
           </div>
 
-          <div className="mt-3 text-4xl sm:text-5xl font-semibold tracking-tight text-foreground">
-            {formatMoney(metrics.totalBalanceMinor, activeCurrency)}
+          <div className="mt-4 text-4xl sm:text-5xl font-semibold tracking-tight text-foreground tabular-nums">
+            {fmt(metrics.totalBalanceMinor)}
           </div>
-          {activeCurrency === 'TWD' && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              Approximately {formatMoney(convertMinor(metrics.totalBalanceMinor, 'TWD', 'INR'), 'INR')}
-            </p>
-          )}
-          <p className="mt-1.5 text-xs text-muted-foreground">
+          <p className="mt-2 text-xs text-muted-foreground tabular-nums">
             {metrics.openingMinor > 0 && (
               <>
-                Opening: <span className="text-foreground font-medium">{formatMoney(metrics.openingMinor, activeCurrency)}</span>
+                {t.dashboard.opening}: <span className="text-foreground font-medium">{fmt(metrics.openingMinor)}</span>
                 {' · '}
               </>
             )}
-            Total funds: <span className="text-foreground font-medium">{formatMoney(metrics.totalFundsMinor, activeCurrency)}</span>
+            {t.dashboard.totalFunds}: <span className="text-foreground font-medium">{fmt(metrics.totalFundsMinor)}</span>
             {' · '}
-            Reduction: <span className="text-rose-500 font-medium">-{formatMoney(metrics.totalExpenseMinor, activeCurrency)}</span>
+            {t.dashboard.reduction}: <span className="text-red-400 font-medium">-{fmt(metrics.totalExpenseMinor)}</span>
           </p>
 
-          <div className="mt-6 grid grid-cols-3 gap-4 pt-5 border-t border-border">
+          <div className="mt-6 grid grid-cols-3 gap-4 pt-5 border-t border-white/[0.08]">
             <div>
               <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <ArrowUpRight className="h-3.5 w-3.5 text-emerald-600" />
-                Income this month
+                <ArrowUpRight className="h-3.5 w-3.5 text-zinc-300" />
+                {t.dashboard.incomeThisMonth}
               </p>
-              <p className="mt-1 text-lg font-semibold text-foreground">
-                {formatINR(metrics.monthIncomeMinor)}
+              <p className="mt-1 text-lg font-semibold text-foreground tabular-nums">
+                {fmt(metrics.monthIncomeMinor)}
               </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <ArrowDownRight className="h-3.5 w-3.5 text-rose-500" />
-                Expenses this month
+                <ArrowDownRight className="h-3.5 w-3.5 text-red-400" />
+                {t.dashboard.expensesThisMonth}
               </p>
-              <p className="mt-1 text-lg font-semibold text-foreground">
-                {formatINR(metrics.monthExpenseMinor)}
+              <p className="mt-1 text-lg font-semibold text-foreground tabular-nums">
+                {fmt(metrics.monthExpenseMinor)}
               </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <Wallet className="h-3.5 w-3.5 text-emerald-600" />
-                Savings this month
+                <Wallet className="h-3.5 w-3.5 text-zinc-300" />
+                {t.dashboard.savingsThisMonth}
               </p>
               <p
                 className={cn(
-                  'mt-1 text-lg font-semibold',
-                  metrics.monthSavingsMinor >= 0 ? 'text-emerald-600' : 'text-rose-500'
+                  'mt-1 text-lg font-semibold tabular-nums',
+                  metrics.monthSavingsMinor >= 0 ? 'text-zinc-100' : 'text-red-400'
                 )}
               >
-                {formatINR(metrics.monthSavingsMinor)}
+                {fmt(metrics.monthSavingsMinor)}
               </p>
             </div>
           </div>
@@ -288,33 +305,33 @@ export default function DashboardPage() {
         <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Safe to Spend Today
+              <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                {t.dashboard.safeToSpend}
               </span>
-              <span className="text-xs text-muted-foreground">
-                {safeToSpend.remainingDays}d left
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {safeToSpend.remainingDays}{t.dashboard.daysLeft}
               </span>
             </div>
-            <div className="mt-3 text-4xl font-semibold tracking-tight text-emerald-600">
-              {formatINR(safeToSpend.dailyLimitMinor)}
+            <div className="mt-4 text-4xl font-semibold tracking-tight text-foreground tabular-nums">
+              {fmt(safeToSpend.dailyLimitMinor)}
             </div>
-            <p className="mt-1 text-xs font-medium text-foreground">
-              Your recommended spending limit for today
+            <p className="mt-1.5 text-xs font-medium text-zinc-300">
+              {t.dashboard.recommendedLimit}
             </p>
             <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
               {safeToSpend.explanation}
             </p>
           </div>
 
-          <div className="mt-5 pt-4 border-t border-border flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">
-              Available pool: {formatINR(safeToSpend.availablePoolMinor)}
+          <div className="mt-5 pt-4 border-t border-white/[0.08] flex items-center justify-between">
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {t.dashboard.availablePool}: {fmt(safeToSpend.availablePoolMinor)}
             </span>
             <Link
               to="/budgets"
-              className="text-xs font-medium text-emerald-600 hover:underline inline-flex items-center"
+              className="text-xs font-medium text-zinc-200 hover:text-white inline-flex items-center"
             >
-              Adjust <ChevronRight className="h-3.5 w-3.5" />
+              {t.dashboard.adjust} <ChevronRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
@@ -322,16 +339,15 @@ export default function DashboardPage() {
 
       {/* Spending Health + Saving Opportunities */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Your Spending Health */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
-              <Activity className="h-4 w-4 text-emerald-600" />
-              Your spending health
+              <Activity className="h-4 w-4 text-zinc-300" />
+              {t.dashboard.spendingHealth}
             </h2>
             <span
               className={cn(
-                'text-xs font-semibold px-2.5 py-0.5 rounded-full border',
+                'text-xs font-semibold px-2.5 py-0.5 rounded-full border tabular-nums',
                 healthBadgeColor
               )}
             >
@@ -344,51 +360,50 @@ export default function DashboardPage() {
           <ul className="mt-4 space-y-2.5">
             {health.insights.map((line, i) => (
               <li key={i} className="text-xs text-muted-foreground flex items-start gap-2">
-                <span className="mt-1 h-1.5 w-1.5 rounded-full bg-emerald-600 shrink-0" />
+                <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-zinc-400 shrink-0" />
                 <span>{line}</span>
               </li>
             ))}
           </ul>
         </div>
 
-        {/* Your Saving Opportunities */}
         <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-6 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-emerald-600" />
-                Your Saving Opportunities
+                <Sparkles className="h-4 w-4 text-zinc-300" />
+                {t.dashboard.savingOpportunities}
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Actionable reductions calculated from your actual transactions.
+                {t.dashboard.savingOpportunitiesSub}
               </p>
             </div>
             <Link
               to="/save-mode"
-              className="text-xs font-medium text-emerald-600 hover:underline"
+              className="text-xs font-medium text-zinc-300 hover:text-white"
             >
-              Open Save Mode
+              {t.dashboard.openSaveMode}
             </Link>
           </div>
 
           {opportunities.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              Record a few expenses this month to automatically detect saving opportunities.
+            <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-muted-foreground">
+              {t.dashboard.noOpportunitiesYet}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {opportunities.map((opp) => (
                 <div
                   key={opp.id}
-                  className="rounded-xl border border-border bg-background/60 p-4 flex flex-col justify-between"
+                  className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex flex-col justify-between"
                 >
                   <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                         {opp.categoryName}
                       </span>
-                      <span className="text-xs font-semibold text-emerald-600">
-                        Save {formatINR(opp.potentialMonthlySavingsMinor)}/mo
+                      <span className="text-xs font-semibold text-zinc-200 shrink-0 tabular-nums">
+                        {fmt(opp.potentialMonthlySavingsMinor)}/mo
                       </span>
                     </div>
                     <p className="mt-2 text-xs text-foreground font-medium">{opp.reason}</p>
@@ -396,10 +411,10 @@ export default function DashboardPage() {
                       {opp.suggestedReductionLabel}
                     </p>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-border/70 flex justify-end">
+                  <div className="mt-3 pt-2.5 border-t border-white/[0.06] flex justify-end">
                     <Link to="/budgets">
-                      <Button variant="ghost" size="sm" className="h-7 text-xs text-emerald-600 px-2">
-                        Create saving plan
+                      <Button variant="ghost" size="sm" className="h-7 text-xs text-zinc-300 hover:text-white px-2">
+                        {t.dashboard.createSavingPlan}
                       </Button>
                     </Link>
                   </div>
@@ -412,22 +427,21 @@ export default function DashboardPage() {
 
       {/* Spending Chart + Recent Transactions */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Daily Spending Chart */}
         <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-6 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-semibold text-foreground">
-                Monthly Cashflow
+                {t.dashboard.monthlyCashflow}
               </h2>
               <p className="text-xs text-muted-foreground">
-                Daily income vs expenses for {currentMonth}
+                {t.dashboard.dailyCashflowSub} {currentMonth}
               </p>
             </div>
           </div>
 
           {dailyChartData.length === 0 ? (
-            <div className="h-60 flex items-center justify-center text-sm text-muted-foreground border border-dashed border-border rounded-xl">
-              No transactions recorded for {currentMonth} yet.
+            <div className="h-60 flex items-center justify-center text-sm text-muted-foreground border border-dashed border-white/10 rounded-xl">
+              {t.dashboard.noTransactionsYet}
             </div>
           ) : (
             <div className="h-60 w-full">
@@ -446,11 +460,19 @@ export default function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
                   <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#A1A1AA' }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 11, fill: '#A1A1AA' }} axisLine={false} tickLine={false} />
-                  <Tooltip />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0d1017',
+                      border: '1px solid rgba(255,255,255,0.12)',
+                      borderRadius: '10px',
+                      color: '#f4f4f5',
+                      fontSize: '12px',
+                    }}
+                  />
                   <Area
                     type="monotone"
                     dataKey="income"
-                    name="Income"
+                    name={t.dashboard.income}
                     stroke="#E4E4E7"
                     strokeWidth={2}
                     fillOpacity={1}
@@ -459,7 +481,7 @@ export default function DashboardPage() {
                   <Area
                     type="monotone"
                     dataKey="expense"
-                    name="Expenses"
+                    name={t.dashboard.expenses}
                     stroke="#DC2626"
                     strokeWidth={2}
                     fillOpacity={1}
@@ -471,47 +493,56 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Recent Transactions */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-semibold text-foreground">Recent Activity</h2>
+            <h2 className="text-base font-semibold text-foreground">{t.dashboard.recentActivity}</h2>
             <Link
               to="/transactions"
-              className="text-xs font-medium text-emerald-600 hover:underline"
+              className="text-xs font-medium text-zinc-300 hover:text-white"
             >
-              View all
+              {t.dashboard.viewAll}
             </Link>
           </div>
 
           {recentTransactions.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground border border-dashed border-border rounded-xl p-6 text-center">
-              No transactions yet. Use the + button to add your first expense.
+            <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground border border-dashed border-white/10 rounded-xl p-6 text-center">
+              {t.dashboard.noTransactionsYet}
             </div>
           ) : (
             <div className="space-y-3">
               {recentTransactions.map((tx) => {
-                const cat = tx.category_id ? catMap[tx.category_id] : undefined
+                const rawCat = tx.category_id ? catMap[tx.category_id] : tx.category
+                const catName = getLocalizedCategoryLabel(
+                  rawCat?.id || tx.category_id || rawCat?.name,
+                  countryCode,
+                  language
+                )
+                const convertedMinor = convertMinor(
+                  tx.amount_minor,
+                  tx.currency || activeCurrency,
+                  activeCurrency
+                )
                 return (
                   <div
                     key={tx.id}
-                    className="flex items-center justify-between py-2 border-b border-border/60 last:border-0"
+                    className="flex items-center justify-between py-2 border-b border-white/[0.06] last:border-0"
                   >
                     <div className="min-w-0 pr-3">
                       <p className="text-sm font-medium text-foreground truncate">
-                        {tx.merchant || tx.description || (cat ? formatCategoryName(cat.name, profile?.currency) : 'Transaction')}
+                        {tx.merchant || tx.description || catName}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {tx.date} · {cat ? formatCategoryName(cat.name, profile?.currency) : 'General'}
+                        {formatMarketDate(tx.date, countryCode, language)} · {catName}
                       </p>
                     </div>
                     <span
                       className={cn(
-                        'text-sm font-semibold shrink-0',
-                        tx.type === 'income' ? 'text-emerald-600' : 'text-foreground'
+                        'text-sm font-semibold shrink-0 tabular-nums',
+                        tx.type === 'income' ? 'text-zinc-100' : 'text-red-400'
                       )}
                     >
                       {tx.type === 'income' ? '+' : '-'}
-                      {formatINR(tx.amount_minor)}
+                      {fmt(convertedMinor)}
                     </span>
                   </div>
                 )

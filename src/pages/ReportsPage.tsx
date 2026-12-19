@@ -7,6 +7,7 @@ import {
 import { Download, FileText } from 'lucide-react'
 import { format, subMonths } from 'date-fns'
 import { useAuthStore } from '@/stores/authStore'
+import { useLocalization } from '@/stores/countryStore'
 import { useTransactionStore, formatCategoryName } from '@/stores/transactionStore'
 import {
   buildMonthlyFinancials,
@@ -29,7 +30,8 @@ export default function ReportsPage() {
   const { transactions, fetchAllTransactions } = useTransactionStore()
   const [selectedMonth, setSelectedMonth] = useState<string>('all')
 
-  const currency = profile?.currency || 'TWD'
+  const { currencyCode } = useLocalization()
+  const currency = currencyCode
   const locale = profile?.locale || 'zh-TW'
 
   useEffect(() => {

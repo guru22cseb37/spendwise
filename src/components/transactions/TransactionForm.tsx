@@ -8,6 +8,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { transactionFormSchema, TransactionFormValues } from '@/lib/schemas'
 import { useTransactionStore } from '@/stores/transactionStore'
 import { useAuthStore } from '@/stores/authStore'
+import { useLocalization } from '@/stores/countryStore'
+import { getLocalizedCategoryLabel } from '@/lib/localization'
 import { useUIStore } from '@/stores/uiStore'
 import { parseNaturalLanguageExpense } from '@/lib/parser'
 import { fromMinorUnits } from '@/lib/calculations'
@@ -32,29 +34,32 @@ interface TransactionFormProps {
   onCancel?: () => void
 }
 
-const PAYMENT_METHODS = [
-  { value: 'cash', label: 'Cash (現金)' },
-  { value: 'easycard', label: 'EasyCard / iPASS (悠遊卡/一卡通)' },
-  { value: 'line_pay', label: 'LINE Pay' },
-  { value: 'px_pay', label: 'PX Pay / JkoPay (全聯/街口)' },
+const INDIA_PAYMENT_METHODS = [
+  { value: 'cash', label: 'Cash' },
   { value: 'upi', label: 'UPI (GPay / PhonePe / Paytm)' },
-  { value: 'credit_card', label: 'Credit Card (信用卡)' },
+  { value: 'credit_card', label: 'Credit Card' },
   { value: 'debit_card', label: 'Debit Card' },
-  { value: 'bank_transfer', label: 'Bank Transfer / ATM (轉帳)' },
+  { value: 'bank_transfer', label: 'Bank Transfer' },
   { value: 'net_banking', label: 'Net Banking' },
   { value: 'wallet', label: 'Digital Wallet' },
   { value: 'cheque', label: 'Cheque' },
   { value: 'other', label: 'Other' },
 ]
 
-const CURRENCY_OPTIONS = [
-  { code: 'TWD', symbol: 'NT$', flag: '🇹🇼', label: 'NT$ (TWD)' },
-  { code: 'INR', symbol: '₹', flag: '🇮🇳', label: '₹ (INR)' },
-  { code: 'USD', symbol: '$', flag: '🇺🇸', label: '$ (USD)' },
+const TAIWAN_PAYMENT_METHODS = [
+  { value: 'cash', label: 'Cash (現金)' },
+  { value: 'easycard', label: 'EasyCard / iPASS (悠遊卡/一卡通)' },
+  { value: 'line_pay', label: 'LINE Pay' },
+  { value: 'px_pay', label: 'PX Pay / JKOPay (全聯/街口)' },
+  { value: 'credit_card', label: 'Credit Card (信用卡)' },
+  { value: 'debit_card', label: 'Debit Card' },
+  { value: 'bank_transfer', label: 'ATM Transfer (轉帳)' },
+  { value: 'other', label: 'Other' },
 ]
 
 export function TransactionForm({ initialData, onSuccess, onCancel }: TransactionFormProps) {
   const { user, profile } = useAuthStore()
+  const { countryCode, language, currencyCode, isIndia, isTaiwan } = useLocalization()
   const { categories, createTransaction, updateTransaction, deleteTransaction } = useTransactionStore()
   const { addToast } = useUIStore()
   const [showAdvanced, setShowAdvanced] = useState(false)
@@ -62,8 +67,12 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
   const [parsedConfirm, setParsedConfirm] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
-  // Default input currency to initial data's currency or user's active profile currency (default to TWD)
-  const defaultCurrency = initialData?.currency || profile?.currency || 'TWD'
+  const PAYMENT_METHODS = isTaiwan ? TAIWAN_PAYMENT_METHODS : INDIA_PAYMENT_METHODS
+  const CURRENCY_OPTIONS = isTaiwan
+    ? [{ code: 'TWD', symbol: 'NT$', flag: '🇹🇼', label: 'NT$ (TWD)' }]
+    : [{ code: 'INR', symbol: '₹', flag: '🇮🇳', label: '₹ (INR)' }]
+
+  const defaultCurrency = initialData?.currency || currencyCode
   const [selectedCurrency, setSelectedCurrency] = useState<string>(defaultCurrency)
 
   const isEdit = Boolean(initialData)
@@ -178,7 +187,7 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
 
     try {
       const recognition = new SpeechRecognition()
-      recognition.lang = selectedCurrency === 'TWD' ? 'zh-TW' : 'en-US'
+      recognition.lang = isTaiwan && language === 'zh-TW' ? 'zh-TW' : isTaiwan ? 'en-TW' : 'en-IN'
       recognition.continuous = false
       recognition.interimResults = false
 
@@ -261,7 +270,7 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
   const onSubmit = async (values: TransactionFormValues) => {
     if (!user) return
 
-    const primaryCurrency = profile?.currency || 'TWD'
+    const primaryCurrency = currencyCode
     let finalAmount = values.amount
 
     // If transaction was entered in a different currency than the user's primary profile currency,
@@ -316,14 +325,20 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
               <Sparkles className="h-3.5 w-3.5 text-primary" />
               AI Smart Entry, Voice & Receipt Scan
             </Label>
-            <span className="text-[10px] text-muted-foreground">🇹🇼 NT$ & 🇮🇳 ₹ auto-detect</span>
+            <span className="text-[10px] text-muted-foreground">
+              {isTaiwan ? '🇹🇼 TWD (NT$)' : '🇮🇳 INR (₹)'}
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
             <Input
               value={nlInput}
               onChange={e => setNlInput(e.target.value)}
-              placeholder="Type or speak (e.g. 85 ntd 7-11, ₹450 groceries)..."
+              placeholder={
+                isTaiwan
+                  ? 'Type or speak (e.g. 85 ntd lunch, 340 groceries)...'
+                  : 'Type or speak (e.g. ₹450 dinner, ₹180 pharmacy)...'
+              }
               className="text-xs sm:text-sm flex-1 bg-card"
               onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), handleNLParse())}
               aria-label="Natural language transaction input"
@@ -355,7 +370,11 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
                   ? 'bg-primary/20 text-primary border-primary animate-spin'
                   : 'border-border/80 bg-card hover:bg-accent hover:border-primary/40 text-muted-foreground hover:text-foreground'
               )}
-              title="Upload receipt photo (7-11, PX Mart, Carrefour)"
+              title={
+                isTaiwan
+                  ? 'Upload receipt photo'
+                  : 'Upload bill or receipt photo'
+              }
             >
               {isScanning ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : <Camera className="h-4 w-4" />}
               <input
@@ -384,12 +403,10 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
           {/* Quick preset chips */}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             <span className="text-[10px] text-muted-foreground">Quick test:</span>
-            {[
-              '85 ntd 7-11 bento easycard',
-              '340 twd px mart groceries',
-              '1200 twd tpass commuter',
-              '450 inr dinner swiggy',
-            ].map(snippet => (
+            {(isTaiwan
+              ? ['85 ntd 7-11 bento', '340 twd groceries', '1200 twd tpass']
+              : ['450 inr dinner', '180 inr pharmacy', '650 inr groceries']
+            ).map(snippet => (
               <button
                 key={snippet}
                 type="button"
@@ -484,19 +501,19 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
           {...register('amount')}
         />
 
-        {/* Live dual-currency preview */}
-        {numericAmount > 0 && (
+        {/* Live dual-currency preview — hidden in India mode */}
+        {!isIndia && numericAmount > 0 && selectedCurrency !== targetConvertCode && (
           <div className="flex items-center justify-between text-xs px-1 text-muted-foreground bg-accent/30 py-1.5 rounded-md border border-border/50">
             <span className="flex items-center gap-1.5 font-medium text-foreground">
               <ArrowRightLeft className="h-3 w-3 text-primary shrink-0" />
               {targetConvertCode === 'INR' ? (
-                <span>≈ ₹{liveConverted.toFixed(1)} INR</span>
+                <span>≈ ₹{liveConverted.toFixed(0)} INR</span>
               ) : (
-                <span>≈ NT$ {Math.round(liveConverted)} TWD</span>
+                <span>≈ NT${Math.round(liveConverted)} TWD</span>
               )}
             </span>
             <span className="text-[11px] text-muted-foreground">
-              Rate: 1 {selectedCurrency} ≈ {liveRate.toFixed(2)} {targetConvertCode}
+              1 {selectedCurrency} ≈ {liveRate.toFixed(2)} {targetConvertCode}
             </span>
           </div>
         )}
@@ -525,7 +542,7 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
                     style={{ backgroundColor: cat.color }}
                     aria-hidden="true"
                   />
-                  {cat.name}
+                  {getLocalizedCategoryLabel(cat.id || cat.name, countryCode, language)}
                 </span>
               </SelectItem>
             ))}
@@ -612,7 +629,11 @@ export function TransactionForm({ initialData, onSuccess, onCancel }: Transactio
               <textarea
                 id="notes"
                 rows={2}
-                placeholder="Additional notes, e.g. receipt lottery number (發票號碼)"
+                placeholder={
+                  isTaiwan
+                    ? 'Additional notes, e.g. receipt lottery number'
+                    : 'Additional notes (optional)'
+                }
                 className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 {...register('notes')}
               />

@@ -6,6 +6,8 @@ import { User, Palette, Shield, Download, Trash2, ChevronRight, Sparkles, Key } 
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
 import { useOpeningBalanceStore } from '@/stores/openingBalanceStore'
+import { useLocalization } from '@/stores/countryStore'
+import { COUNTRY_CONFIGS, CountryCode } from '@/lib/localization'
 import { convertMinor, formatMoney } from '@/lib/smartMoneyEngine'
 import { profileFormSchema, ProfileFormValues } from '@/lib/schemas'
 import { Button } from '@/components/ui/button'
@@ -22,18 +24,10 @@ import {
 import { fromMinorUnits } from '@/lib/calculations'
 import { getGroqApiKey, setCustomGroqApiKey } from '@/lib/groq'
 
-const CURRENCIES = [
-  { value: 'TWD', label: '🇹🇼 NT$ New Taiwan Dollar (TWD)' },
-  { value: 'INR', label: '🇮🇳 ₹ Indian Rupee (INR)' },
-  { value: 'USD', label: '🇺🇸 $ US Dollar (USD)' },
-  { value: 'EUR', label: '🇪🇺 € Euro (EUR)' },
-  { value: 'GBP', label: '🇬🇧 £ British Pound (GBP)' },
-  { value: 'JPY', label: '🇯🇵 ¥ Japanese Yen (JPY)' },
-]
-
 export default function SettingsPage() {
   const { profile, updateProfile, signOut } = useAuthStore()
   const { theme, setTheme, addToast, showConfirm } = useUIStore()
+  const { countryCode, language, config, isTaiwan, setCountry, setLanguage } = useLocalization()
   const [saveLoading, setSaveLoading] = useState(false)
   const [groqKey, setGroqKey] = useState(getGroqApiKey())
 
@@ -41,8 +35,8 @@ export default function SettingsPage() {
     resolver: zodResolver<ProfileFormValues>(profileFormSchema),
     defaultValues: {
       display_name: profile?.display_name || '',
-      currency: profile?.currency || 'INR',
-      locale: profile?.locale || 'en-IN',
+      currency: config.currencyCode,
+      locale: config.getLocale(language),
       opening_balance: String(fromMinorUnits(profile?.opening_balance_minor || 0)),
       theme: profile?.theme || 'dark',
       ai_consent: profile?.ai_consent || false,
@@ -129,7 +123,7 @@ export default function SettingsPage() {
                   id="opening_balance"
                   type="text"
                   inputMode="decimal"
-                  startIcon={<span className="text-sm">₹</span>}
+                  startIcon={<span className="text-sm">{config.currencySymbol}</span>}
                   {...register('opening_balance')}
                 />
                 <p className="text-xs text-muted-foreground mt-1">
@@ -151,18 +145,83 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
+                <Label className="mb-2 block">Country &amp; Region</Label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(['IN', 'TW'] as CountryCode[]).map((code) => {
+                    const cfg = COUNTRY_CONFIGS[code]
+                    const selected = countryCode === code
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={async () => {
+                          await setCountry(code)
+                          setValue('currency', cfg.currencyCode)
+                          setValue('locale', cfg.getLocale(code === 'IN' ? 'en' : language))
+                          addToast({
+                            title: `${cfg.flag} ${cfg.countryName} · ${cfg.currencyCode}`,
+                            description: 'Region preference saved.',
+                            variant: 'success',
+                          })
+                        }}
+                        className={`text-left rounded-xl border p-3 transition-all ${
+                          selected
+                            ? 'bg-white/[0.08] border-white/25 text-foreground'
+                            : 'bg-white/[0.02] border-white/10 text-muted-foreground hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
+                          <span>{cfg.flag}</span>
+                          <span>{cfg.countryName}</span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-1">
+                          {cfg.currencyCode} {cfg.currencySymbol} · {code === 'IN' ? 'English' : '繁體中文 / English'}
+                        </p>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {isTaiwan && (
+                <div>
+                  <Label className="mb-2 block">Display Language (Taiwan)</Label>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={language === 'en' ? 'default' : 'outline'}
+                      onClick={() => setLanguage('en')}
+                    >
+                      English
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={language === 'zh-TW' ? 'default' : 'outline'}
+                      onClick={() => setLanguage('zh-TW')}
+                    >
+                      繁體中文
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              <div>
                 <Label htmlFor="currency" className="mb-1.5 block">Currency</Label>
                 <Select
+                  value={config.currencyCode}
                   onValueChange={val => setValue('currency', val)}
-                  defaultValue={profile?.currency || 'INR'}
                 >
                   <SelectTrigger id="currency">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {CURRENCIES.map(c => (
-                      <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
-                    ))}
+                    {isTaiwan ? (
+                      <SelectItem value="TWD">🇹🇼 NT$ New Taiwan Dollar (TWD)</SelectItem>
+                    ) : (
+                      <SelectItem value="INR">🇮🇳 ₹ Indian Rupee (INR)</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -177,7 +236,7 @@ export default function SettingsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="dark">Dark (Midnight Ledger)</SelectItem>
+                    <SelectItem value="dark">Dark (Black Label)</SelectItem>
                     <SelectItem value="light">Light</SelectItem>
                     <SelectItem value="system">System default</SelectItem>
                   </SelectContent>
@@ -207,9 +266,15 @@ export default function SettingsPage() {
                   {...register('ai_consent')}
                 />
                 <div>
-                  <p className="text-sm font-medium">Enable AI Money Coach & Taiwan Savings Strategist</p>
+                  <p className="text-sm font-medium">
+                    {isTaiwan
+                      ? 'Enable AI Financial Coach & Taiwan Savings Strategist'
+                      : 'Enable AI Financial Coach'}
+                  </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Empowers SpendWise AI to analyze your spending and provide personalized tips for saving in Taiwan, TPASS & receipt lottery advice, and TWD-INR currency remittance calculations.
+                    {isTaiwan
+                      ? 'Empowers SpendWise AI to analyze your TWD spending and provide personalized saving insights for Taiwan.'
+                      : 'Empowers SpendWise AI to analyze your INR spending, budgets, and savings goals with personalized financial insights.'}
                   </p>
                 </div>
               </label>
@@ -232,7 +297,9 @@ export default function SettingsPage() {
                   className="font-mono text-xs"
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  Using your high-speed Groq API key for instant financial advice, Taiwan cost-saving insights, and spending summaries.
+                  {isTaiwan
+                    ? 'Using your Groq API key for instant financial advice and TWD spending summaries.'
+                    : 'Using your Groq API key for instant financial advice, budgeting tips, and INR spending summaries.'}
                 </p>
               </div>
             </CardContent>
@@ -284,10 +351,10 @@ export default function SettingsPage() {
 }
 
 function OpeningBalanceCard() {
-  const { profile } = useAuthStore()
   const { addToast } = useUIStore()
+  const { config: marketConfig, currencyCode } = useLocalization()
   const { config, saveOpeningBalance, resetOpeningBalance } = useOpeningBalanceStore()
-  const activeCurrency = profile?.currency || config.currency || 'INR'
+  const activeCurrency = currencyCode
 
   const [amount, setAmount] = useState(() => String(config.amount_minor / 100))
   const [date, setDate] = useState(config.date)
@@ -372,9 +439,12 @@ function OpeningBalanceCard() {
             />
           </div>
         </div>
-        {activeCurrency === 'TWD' && config.amount_minor > 0 && (
+        {config.amount_minor > 0 && (
           <p className="text-xs text-muted-foreground">
-            Stored: {formatMoney(displayMinor, 'TWD')} (Approximately {formatMoney(convertMinor(displayMinor, 'TWD', 'INR'), 'INR')})
+            Saved in {config.currency}: {formatMoney(config.amount_minor, config.currency)}
+            {config.currency !== marketConfig.currencyCode && (
+              <> · Displayed in {marketConfig.currencyCode}: {formatMoney(displayMinor, marketConfig.currencyCode)}</>
+            )}
           </p>
         )}
         <div className="flex items-center gap-2 pt-1">

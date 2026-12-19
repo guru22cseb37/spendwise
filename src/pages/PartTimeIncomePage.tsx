@@ -20,6 +20,7 @@ import {
   CartesianGrid,
 } from 'recharts'
 import { useAuthStore } from '@/stores/authStore'
+import { useLocalization } from '@/stores/countryStore'
 import {
   useWageStore,
   WageEntry,
@@ -27,7 +28,8 @@ import {
   WagePaymentType,
   WageStatus,
 } from '@/stores/wageStore'
-import { convertMinor, formatMoney, getMonthPrefix } from '@/lib/smartMoneyEngine'
+import { convertMinor, getMonthPrefix } from '@/lib/smartMoneyEngine'
+import { formatMarketCurrency } from '@/lib/localization'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -40,8 +42,9 @@ function startOfWeekISO(d: Date): string {
 }
 
 export default function PartTimeIncomePage() {
-  const { user, profile } = useAuthStore()
-  const activeCurrency = profile?.currency || 'INR'
+  const { user } = useAuthStore()
+  const { countryCode, language, currencyCode, isTaiwan } = useLocalization()
+  const activeCurrency = currencyCode
   const {
     wages,
     includeInDashboard,
@@ -62,7 +65,7 @@ export default function PartTimeIncomePage() {
   const [jobName, setJobName] = useState('')
   const [employerName, setEmployerName] = useState('')
   const [amount, setAmount] = useState('')
-  const [currency, setCurrency] = useState(activeCurrency)
+  const [currency, setCurrency] = useState<string>(activeCurrency)
   const [paymentType, setPaymentType] = useState<WagePaymentType>('daily')
   const [workDate, setWorkDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [receivedDate, setReceivedDate] = useState('')
@@ -206,13 +209,8 @@ export default function PartTimeIncomePage() {
   }, [wages, activeCurrency])
 
   const renderAmount = (minor: number) => (
-    <div>
-      <span>{formatMoney(minor, activeCurrency)}</span>
-      {activeCurrency === 'TWD' && (
-        <span className="block text-[11px] text-muted-foreground font-normal">
-          ≈ {formatMoney(convertMinor(minor, 'TWD', 'INR'), 'INR')}
-        </span>
-      )}
+    <div className="tabular-nums">
+      <span>{formatMarketCurrency(minor, countryCode, language)}</span>
     </div>
   )
 
@@ -261,7 +259,7 @@ export default function PartTimeIncomePage() {
           { label: 'This Year', val: stats.yearTotal },
           { label: 'Received Wages', val: stats.receivedTotal },
           { label: 'Pending Wages', val: stats.pendingTotal, warn: true },
-          { label: 'Avg Daily / Weekly', val: stats.avgDaily, sub: `Weekly: ${formatMoney(stats.avgWeekly, activeCurrency)}` },
+          { label: 'Avg Daily / Weekly', val: stats.avgDaily, sub: `Weekly: ${formatMarketCurrency(stats.avgWeekly, countryCode, language)}` },
         ].map((card) => (
           <div key={card.label} className="rounded-2xl border border-border bg-card p-4 shadow-sm">
             <p className="text-xs text-muted-foreground">{card.label}</p>
@@ -436,8 +434,11 @@ export default function PartTimeIncomePage() {
                 onChange={(e) => setCurrency(e.target.value)}
                 className="h-10 rounded-md border border-input bg-background px-3 text-sm"
               >
-                <option value="INR">INR (₹)</option>
-                <option value="TWD">TWD (NT$)</option>
+                {isTaiwan ? (
+                  <option value="TWD">TWD (NT$)</option>
+                ) : (
+                  <option value="INR">INR (₹)</option>
+                )}
               </select>
             </div>
             <div className="grid grid-cols-2 gap-2.5">

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ShieldCheck, Flame, Clock, TrendingUp, CheckCircle2, Plus } from 'lucide-react'
 import { useSaveModeStore } from '@/stores/saveModeStore'
-import { formatINR } from '@/lib/smartMoneyEngine'
+import { useLocalization } from '@/stores/countryStore'
+import { formatMarketCurrency } from '@/lib/localization'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -14,6 +15,8 @@ function projectWealth(monthly: number, initial: number, annualRatePct: number, 
 }
 
 export default function SaveModePage() {
+  const { countryCode, language, currencySymbol } = useLocalization()
+  const formatINR = (minor: number) => formatMarketCurrency(minor, countryCode, language)
   const {
     saveModeEnabled,
     dailyLimitMinor,
@@ -191,7 +194,7 @@ export default function SaveModePage() {
             />
             <Input
               type="number"
-              placeholder="Price (₹)"
+              placeholder={`Price (${currencySymbol})`}
               value={itemPrice}
               onChange={(e) => setItemPrice(e.target.value)}
             />
@@ -282,7 +285,7 @@ export default function SaveModePage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="text-xs font-medium text-muted-foreground">Monthly Savings (₹)</label>
+            <label className="text-xs font-medium text-muted-foreground">Monthly Savings ({currencySymbol})</label>
             <Input
               type="number"
               className="mt-1"
@@ -291,7 +294,7 @@ export default function SaveModePage() {
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-muted-foreground">Starting Amount (₹)</label>
+            <label className="text-xs font-medium text-muted-foreground">Starting Amount ({currencySymbol})</label>
             <Input
               type="number"
               className="mt-1"

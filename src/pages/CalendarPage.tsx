@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react'
 import { useTransactionStore } from '@/stores/transactionStore'
-import { formatINR } from '@/lib/smartMoneyEngine'
+import { useLocalization } from '@/stores/countryStore'
+import { formatMarketCurrency, getLocalizedPaymentMethodLabel } from '@/lib/localization'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export default function CalendarPage() {
   const { transactions } = useTransactionStore()
+  const { countryCode, language, locale } = useLocalization()
+  const fmt = (m: number) => formatMarketCurrency(m, countryCode, language)
   const [cursor, setCursor] = useState(() => {
     const d = new Date()
     return new Date(d.getFullYear(), d.getMonth(), 1)
@@ -54,7 +57,7 @@ export default function CalendarPage() {
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <span className="text-sm font-semibold min-w-[130px] text-center">
-            {cursor.toLocaleString('en-IN', { month: 'long', year: 'numeric' })}
+            {cursor.toLocaleString(locale, { month: 'long', year: 'numeric' })}
           </span>
           <Button
             variant="outline"
@@ -96,13 +99,13 @@ export default function CalendarPage() {
                   <span className="text-xs font-semibold text-foreground">{dayNum}</span>
                   <div className="space-y-0.5">
                     {data?.income ? (
-                      <p className="text-[10px] font-medium text-emerald-600 truncate">
-                        +{formatINR(data.income)}
+                      <p className="text-[10px] font-medium text-zinc-200 truncate">
+                        +{fmt(data.income)}
                       </p>
                     ) : null}
                     {data?.expense ? (
-                      <p className="text-[10px] font-medium text-rose-500 truncate">
-                        -{formatINR(data.expense)}
+                      <p className="text-[10px] font-medium text-red-400 truncate">
+                        -{fmt(data.expense)}
                       </p>
                     ) : null}
                   </div>
@@ -133,16 +136,18 @@ export default function CalendarPage() {
                     <p className="text-sm font-medium text-foreground truncate">
                       {tx.merchant || tx.description || 'Transaction'}
                     </p>
-                    <p className="text-xs text-muted-foreground">{tx.payment_method}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {getLocalizedPaymentMethodLabel(tx.payment_method, countryCode, language)}
+                    </p>
                   </div>
                   <span
                     className={cn(
-                      'text-sm font-semibold shrink-0',
-                      tx.type === 'income' ? 'text-emerald-600' : 'text-foreground'
+                      'text-sm font-semibold shrink-0 tabular-nums',
+                      tx.type === 'income' ? 'text-zinc-100' : 'text-red-400'
                     )}
                   >
                     {tx.type === 'income' ? '+' : '-'}
-                    {formatINR(tx.amount_minor)}
+                    {fmt(tx.amount_minor)}
                   </span>
                 </div>
               ))}

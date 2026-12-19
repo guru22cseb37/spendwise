@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Sparkles, CornerDownLeft, X } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useTransactionStore } from '@/stores/transactionStore'
-import { formatINR } from '@/lib/smartMoneyEngine'
+import { useLocalization } from '@/stores/countryStore'
+import { formatMarketCurrency } from '@/lib/localization'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -57,7 +58,8 @@ export function QuickCommandBar() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [saving, setSaving] = useState(false)
-  const { user, profile } = useAuthStore()
+  const { user } = useAuthStore()
+  const { countryCode, language, currencyCode, isTaiwan } = useLocalization()
   const { createTransaction } = useTransactionStore()
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export function QuickCommandBar() {
     try {
       await createTransaction(user?.id || 'local-user', {
         amount: String(parsed.amount),
-        currency: profile?.currency || 'INR',
+        currency: currencyCode,
         type: parsed.type,
         category_id: parsed.category_id,
         date: new Date().toISOString().slice(0, 10),
@@ -111,7 +113,11 @@ export function QuickCommandBar() {
             <Sparkles className="h-4 w-4 text-emerald-600 shrink-0" />
             <Input
               autoFocus
-              placeholder='Try "Spent 450 on Swiggy via UPI" or "Received 25000 salary"'
+              placeholder={
+                isTaiwan
+                  ? 'Try "Spent 120 on lunch" or "Received 30000 salary"'
+                  : 'Try "Spent 450 on Swiggy via UPI" or "Received 25000 salary"'
+              }
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="border-0 focus-visible:ring-0 px-0 text-sm"
@@ -139,8 +145,8 @@ export function QuickCommandBar() {
                 >
                   {parsed.type === 'income' ? 'Income' : 'Expense'}
                 </span>
-                <span className="font-semibold text-foreground">
-                  {formatINR(parsed.amount * 100)}
+                <span className="font-semibold text-foreground tabular-nums">
+                  {formatMarketCurrency(parsed.amount * 100, countryCode, language)}
                 </span>
                 <span className="text-muted-foreground">· {parsed.merchant}</span>
                 <span className="text-muted-foreground">· {parsed.payment_method}</span>
