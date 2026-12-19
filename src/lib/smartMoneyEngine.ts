@@ -5,6 +5,7 @@ import {
   LanguageCode,
   formatMarketCurrency,
   getLocalizedCategoryLabel,
+  getTransactionSourceCurrency,
 } from '@/lib/localization'
 
 export interface SavingOpportunity {
@@ -82,17 +83,17 @@ export function calculateSafeToSpend(
   const monthTx = transactions.filter((t) => t.date.startsWith(currentMonth))
   const monthlyIncomeMinor = monthTx
     .filter((t) => t.type === 'income')
-    .reduce((sum, t) => sum + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
+    .reduce((sum, t) => sum + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), currency), 0)
   const monthlyExpenseMinor = monthTx
     .filter((t) => t.type === 'expense')
-    .reduce((sum, t) => sum + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
+    .reduce((sum, t) => sum + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), currency), 0)
 
   const totalBudgetMinor = budgets
     .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
-    .reduce((sum, b) => sum + b.total_minor, 0)
+    .reduce((sum, b) => sum + convertMinor(b.total_minor, 'INR', currency), 0)
 
   const reservedForGoalsMinor = goals.reduce(
-    (sum, g) => sum + (g.monthly_contribution_minor || 0),
+    (sum, g) => sum + convertMinor(g.monthly_contribution_minor || 0, 'INR', currency),
     0
   )
 
@@ -146,17 +147,17 @@ export function calculateSpendingHealth(
 
   const currIncome = currTx
     .filter((t) => t.type === 'income')
-    .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
+    .reduce((s, t) => s + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), currency), 0)
   const currExpense = currTx
     .filter((t) => t.type === 'expense')
-    .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
+    .reduce((s, t) => s + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), currency), 0)
   const prevExpense = prevTx
     .filter((t) => t.type === 'expense')
-    .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || currency, currency), 0)
+    .reduce((s, t) => s + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), currency), 0)
 
   const totalBudget = budgets
     .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
-    .reduce((s, b) => s + b.total_minor, 0)
+    .reduce((s, b) => s + convertMinor(b.total_minor, 'INR', currency), 0)
 
   const budgetUsedPercent = totalBudget > 0 ? Math.round((currExpense / totalBudget) * 100) : 0
   const monthOverMonthPercent =
@@ -265,7 +266,7 @@ export function detectSavingOpportunities(
 
   for (const tx of currExpenses) {
     const cid = tx.category_id || 'cat-other'
-    const converted = convertMinor(tx.amount_minor, tx.currency || currency, currency)
+    const converted = convertMinor(tx.amount_minor, getTransactionSourceCurrency(tx), currency)
     if (!currByCat[cid]) currByCat[cid] = { total: 0, count: 0 }
     currByCat[cid].total += converted
     currByCat[cid].count += 1
@@ -273,7 +274,7 @@ export function detectSavingOpportunities(
 
   for (const tx of prevExpenses) {
     const cid = tx.category_id || 'cat-other'
-    const converted = convertMinor(tx.amount_minor, tx.currency || currency, currency)
+    const converted = convertMinor(tx.amount_minor, getTransactionSourceCurrency(tx), currency)
     prevByCat[cid] = (prevByCat[cid] || 0) + converted
   }
 

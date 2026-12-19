@@ -25,7 +25,8 @@ import { useBudgetStore, BudgetFormData } from '@/stores/budgetStore'
 import { useUIStore } from '@/stores/uiStore'
 import { Budget, BudgetStatus, BudgetPeriod } from '@/types'
 import { computeBudgetStatus, formatCurrency, formatPercent } from '@/lib/calculations'
-import { convertAmount } from '@/lib/currency'
+import { convertAmount, convertMinorUnits } from '@/lib/currency'
+import { getTransactionSourceCurrency } from '@/lib/localization'
 import { exportCSV, exportPrintablePDFReport } from '@/lib/reports'
 import { TransactionItem } from '@/components/transactions/TransactionItem'
 import { Button } from '@/components/ui/button'
@@ -81,8 +82,12 @@ export default function BudgetsPage() {
 
   const monthPrefix = format(selectedDate, 'yyyy-MM')
   const monthTransactions = transactions.filter(t => t.date.startsWith(monthPrefix))
-  const monthExpenses = monthTransactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount_minor, 0)
-  const monthIncome = monthTransactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount_minor, 0)
+  const convertedMonthTransactions = monthTransactions.map(t => ({
+    ...t,
+    amount_minor: convertMinorUnits(t.amount_minor, getTransactionSourceCurrency(t), currency),
+  }))
+  const monthExpenses = convertedMonthTransactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount_minor, 0)
+  const monthIncome = convertedMonthTransactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount_minor, 0)
   const selectedMonthName = format(selectedDate, 'MMMM yyyy')
 
   const handleDownloadMonthPDF = () => {
@@ -118,9 +123,19 @@ export default function BudgetsPage() {
   }, [user, fetchBudgets, fetchAllTransactions])
 
   useEffect(() => {
-    const statuses = budgets.map(b => computeBudgetStatus(b, transactions, selectedDate))
+    const convertedTxs = transactions.map(t => ({
+      ...t,
+      amount_minor: convertMinorUnits(t.amount_minor, getTransactionSourceCurrency(t), currency),
+    }))
+    const statuses = budgets.map(b =>
+      computeBudgetStatus(
+        { ...b, total_minor: convertMinorUnits(b.total_minor, 'INR', currency) },
+        convertedTxs,
+        selectedDate
+      )
+    )
     setBudgetStatuses(statuses)
-  }, [budgets, transactions, selectedDate])
+  }, [budgets, transactions, selectedDate, currency])
 
   const parsedAmount = parseFloat(amountStr) || 0
   const convertedAmount = parsedAmount > 0 ? convertAmount(parsedAmount, currency, secondaryCurrency) : 0

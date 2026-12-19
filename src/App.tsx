@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
 import { useCountryStore } from '@/stores/countryStore'
+import { fetchLiveExchangeRates } from '@/lib/currency'
 import { supabase } from '@/lib/supabase'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingScreen } from '@/components/layout/LoadingScreen'
@@ -31,9 +32,10 @@ function App() {
   const countryCode = useCountryStore((s) => s.countryCode)
   const syncFromProfile = useCountryStore((s) => s.syncFromProfile)
 
-  // Initialize theme
+  // Initialize theme and fetch live exchange rates
   useEffect(() => {
     setTheme(theme)
+    fetchLiveExchangeRates()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Initialize Supabase auth session

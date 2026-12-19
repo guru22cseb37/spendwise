@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Pencil, Trash2, Copy, ChevronRight } from 'lucide-react'
 import { formatCurrency } from '@/lib/calculations'
-import { getLocalizedCategoryLabel, formatMarketCurrency, formatMarketDate } from '@/lib/localization'
+import { getLocalizedCategoryLabel, formatMarketCurrency, formatMarketDate, getTransactionSourceCurrency } from '@/lib/localization'
+import { convertMinorUnits } from '@/lib/currency'
 import { transactionTypeSign, paymentMethodLabel, cn } from '@/lib/utils'
 import { Transaction } from '@/types'
 import { useTransactionStore } from '@/stores/transactionStore'
@@ -30,8 +31,9 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
   const { showConfirm, addToast } = useUIStore()
   const [editOpen, setEditOpen] = useState(false)
 
-  const isDifferentOriginalCurrency =
-    Boolean(transaction.currency) && transaction.currency !== currencyCode
+  const sourceCurrency = getTransactionSourceCurrency(transaction)
+  const displayAmountMinor = convertMinorUnits(transaction.amount_minor, sourceCurrency, currencyCode)
+  const isDifferentOriginalCurrency = sourceCurrency !== currencyCode
 
   const sign = transactionTypeSign(transaction.type)
   const isIncome = transaction.type === 'income'
@@ -126,11 +128,11 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
               'text-base font-bold tabular-nums tracking-tight',
               isIncome ? 'text-zinc-100' : isTransfer ? 'text-zinc-300' : 'text-foreground'
             )}>
-              {sign}{formatMarketCurrency(transaction.amount_minor, countryCode, language)}
+              {sign}{formatMarketCurrency(displayAmountMinor, countryCode, language)}
             </p>
             {isDifferentOriginalCurrency && countryCode === 'TW' && (
               <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
-                {formatCurrency(transaction.amount_minor, transaction.currency, locale)}
+                {formatCurrency(transaction.amount_minor, sourceCurrency, locale)}
               </p>
             )}
           </div>
@@ -159,11 +161,11 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
               'text-sm font-bold tabular-nums',
               isIncome ? 'text-zinc-100' : isTransfer ? 'text-zinc-300' : 'text-foreground'
             )}>
-              {sign}{formatMarketCurrency(transaction.amount_minor, countryCode, language)}
+              {sign}{formatMarketCurrency(displayAmountMinor, countryCode, language)}
             </p>
             {isDifferentOriginalCurrency && countryCode === 'TW' && (
               <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
-                {formatCurrency(transaction.amount_minor, transaction.currency, locale)}
+                {formatCurrency(transaction.amount_minor, sourceCurrency, locale)}
               </p>
             )}
           </div>

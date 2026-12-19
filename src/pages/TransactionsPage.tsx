@@ -15,6 +15,8 @@ import { formatCurrency } from '@/lib/calculations'
 import { exportCSV, exportPrintablePDFReport } from '@/lib/reports'
 import { parseUpiSms } from '@/lib/upiSmsParser'
 import { scanReceiptImage } from '@/lib/receiptScanner'
+import { getTransactionSourceCurrency } from '@/lib/localization'
+import { convertMinorUnits } from '@/lib/currency'
 
 export default function TransactionsPage() {
   const { user, profile } = useAuthStore()
@@ -58,10 +60,10 @@ export default function TransactionsPage() {
 
   const totalExpensesMinor = displayedTransactions
     .filter(t => t.type === 'expense')
-    .reduce((sum, t) => sum + t.amount_minor, 0)
+    .reduce((sum, t) => sum + convertMinorUnits(t.amount_minor, getTransactionSourceCurrency(t), currency), 0)
   const totalIncomeMinor = displayedTransactions
     .filter(t => t.type === 'income')
-    .reduce((sum, t) => sum + t.amount_minor, 0)
+    .reduce((sum, t) => sum + convertMinorUnits(t.amount_minor, getTransactionSourceCurrency(t), currency), 0)
 
   const handleExportPDF = () => {
     exportPrintablePDFReport(

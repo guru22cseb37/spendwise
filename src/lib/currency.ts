@@ -70,6 +70,7 @@ export const DEFAULT_USD_RATES: Record<string, number> = {
 }
 
 const RATES_STORAGE_KEY = 'spendwise_currency_rates_v1'
+const RATES_TS_KEY = 'spendwise_currency_rates_ts_v1'
 
 export function getExchangeRates(): Record<string, number> {
   try {
@@ -83,12 +84,54 @@ export function getExchangeRates(): Record<string, number> {
   return { ...DEFAULT_USD_RATES }
 }
 
+export function getExchangeRatesUpdatedAt(): string | null {
+  try {
+    return localStorage.getItem(RATES_TS_KEY)
+  } catch {
+    return null
+  }
+}
+
 export function saveExchangeRates(rates: Record<string, number>): void {
   try {
     localStorage.setItem(RATES_STORAGE_KEY, JSON.stringify(rates))
+    localStorage.setItem(RATES_TS_KEY, new Date().toISOString())
   } catch (err) {
     console.error('Failed to save exchange rates', err)
   }
+}
+
+/**
+ * Fetch live USD-based exchange rates and cache them locally.
+ * Falls back gracefully to cached/default rates when offline.
+ */
+export async function fetchLiveExchangeRates(force = false): Promise<Record<string, number>> {
+  try {
+    if (!force) {
+      const ts = getExchangeRatesUpdatedAt()
+      if (ts && Date.now() - new Date(ts).getTime() < 6 * 60 * 60 * 1000) {
+        return getExchangeRates()
+      }
+    }
+    const res = await fetch('https://open.er-api.com/v6/latest/USD')
+    if (!res.ok) return getExchangeRates()
+    const json = await res.json()
+    if (json?.rates?.INR && json?.rates?.TWD) {
+      const next: Record<string, number> = {
+        ...DEFAULT_USD_RATES,
+        USD: 1,
+        INR: Number(json.rates.INR),
+        TWD: Number(json.rates.TWD),
+        EUR: Number(json.rates.EUR || DEFAULT_USD_RATES.EUR),
+        GBP: Number(json.rates.GBP || DEFAULT_USD_RATES.GBP),
+      }
+      saveExchangeRates(next)
+      return next
+    }
+  } catch {
+    // Offline or blocked — keep cached/default rates
+  }
+  return getExchangeRates()
 }
 
 /**

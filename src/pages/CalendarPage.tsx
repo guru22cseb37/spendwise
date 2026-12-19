@@ -2,14 +2,17 @@ import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react'
 import { useTransactionStore } from '@/stores/transactionStore'
 import { useLocalization } from '@/stores/countryStore'
-import { formatMarketCurrency, getLocalizedPaymentMethodLabel } from '@/lib/localization'
+import { formatMarketCurrency, getLocalizedPaymentMethodLabel, getTransactionSourceCurrency } from '@/lib/localization'
+import { convertMinorUnits } from '@/lib/currency'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export default function CalendarPage() {
   const { transactions } = useTransactionStore()
-  const { countryCode, language, locale } = useLocalization()
+  const { countryCode, language, locale, currencyCode } = useLocalization()
   const fmt = (m: number) => formatMarketCurrency(m, countryCode, language)
+  const toDisplay = (tx: { amount_minor: number; currency?: string }) =>
+    convertMinorUnits(tx.amount_minor, getTransactionSourceCurrency(tx), currencyCode)
   const [cursor, setCursor] = useState(() => {
     const d = new Date()
     return new Date(d.getFullYear(), d.getMonth(), 1)
@@ -27,8 +30,8 @@ export default function CalendarPage() {
     for (const tx of transactions) {
       if (!tx.date.startsWith(monthPrefix)) continue
       if (!map[tx.date]) map[tx.date] = { income: 0, expense: 0, items: [] }
-      if (tx.type === 'income') map[tx.date].income += tx.amount_minor
-      else map[tx.date].expense += tx.amount_minor
+      if (tx.type === 'income') map[tx.date].income += toDisplay(tx)
+      else map[tx.date].expense += toDisplay(tx)
       map[tx.date].items.push(tx)
     }
     return map
@@ -147,7 +150,7 @@ export default function CalendarPage() {
                     )}
                   >
                     {tx.type === 'income' ? '+' : '-'}
-                    {fmt(tx.amount_minor)}
+                    {fmt(toDisplay(tx))}
                   </span>
                 </div>
               ))}

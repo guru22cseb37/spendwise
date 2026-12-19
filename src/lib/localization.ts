@@ -341,23 +341,26 @@ export function formatMarketCurrency(
   const decimal = minor / 100
 
   if (options.compact) {
+    const neg = decimal < 0 ? '-' : ''
+    const abs = Math.abs(decimal)
     if (country === 'IN') {
-      if (Math.abs(decimal) >= 10000000) return `₹${(decimal / 10000000).toFixed(1)}Cr`
-      if (Math.abs(decimal) >= 100000) return `₹${(decimal / 100000).toFixed(1)}L`
-      if (Math.abs(decimal) >= 1000) return `₹${(decimal / 1000).toFixed(1)}K`
-      return `₹${Math.round(decimal)}`
+      if (abs >= 10000000) return `${neg}₹${(abs / 10000000).toFixed(1)}Cr`
+      if (abs >= 100000) return `${neg}₹${(abs / 100000).toFixed(1)}L`
+      if (abs >= 1000) return `${neg}₹${(abs / 1000).toFixed(1)}K`
+      return `${neg}₹${Math.round(abs)}`
     }
-    if (Math.abs(decimal) >= 1000000) return `NT$${(decimal / 1000000).toFixed(1)}M`
-    if (Math.abs(decimal) >= 1000) return `NT$${(decimal / 1000).toFixed(1)}K`
-    return `NT$${Math.round(decimal)}`
+    if (abs >= 1000000) return `${neg}NT$${(abs / 1000000).toFixed(1)}M`
+    if (abs >= 1000) return `${neg}NT$${(abs / 1000).toFixed(1)}K`
+    return `${neg}NT$${Math.round(abs)}`
   }
 
   if (country === 'TW') {
-    const formatted = new Intl.NumberFormat(cfg.getLocale(language), {
+    const neg = decimal < 0 ? '-' : ''
+    const absFormatted = new Intl.NumberFormat(cfg.getLocale(language), {
       minimumFractionDigits: options.minimumFractionDigits ?? 0,
       maximumFractionDigits: options.maximumFractionDigits ?? 0,
-    }).format(Math.round(decimal))
-    return `NT$${formatted}`
+    }).format(Math.round(Math.abs(decimal)))
+    return `${neg}NT$${absFormatted}`
   }
 
   // India: Indian numbering system (₹1,25,000)
@@ -367,6 +370,20 @@ export function formatMarketCurrency(
     minimumFractionDigits: options.minimumFractionDigits ?? 0,
     maximumFractionDigits: options.maximumFractionDigits ?? 0,
   }).format(decimal)
+}
+
+/**
+ * Determine the TRUE original currency of a stored transaction/record.
+ * Legacy Supabase rows omit the `currency` column — those rows were entered
+ * in the base ledger currency ('INR'), NOT whichever display currency is active.
+ */
+export function getTransactionSourceCurrency(
+  record?: { currency?: string | null } | null,
+  defaultBaseCurrency: 'INR' | 'TWD' = 'INR'
+): string {
+  const c = record?.currency?.trim().toUpperCase()
+  if (c && c.length === 3) return c
+  return defaultBaseCurrency
 }
 
 export function formatMarketDate(

@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react'
 import { Repeat, AlertCircle } from 'lucide-react'
 import { useTransactionStore } from '@/stores/transactionStore'
 import { useLocalization } from '@/stores/countryStore'
-import { formatMarketCurrency } from '@/lib/localization'
+import { formatMarketCurrency, getTransactionSourceCurrency } from '@/lib/localization'
+import { convertMinorUnits } from '@/lib/currency'
 import { Button } from '@/components/ui/button'
 
 export default function SubscriptionsPage() {
   const { transactions } = useTransactionStore()
-  const { countryCode, language } = useLocalization()
+  const { countryCode, language, currencyCode } = useLocalization()
   const fmt = (m: number) => formatMarketCurrency(m, countryCode, language)
   const [flagged, setFlagged] = useState<Record<string, boolean>>({})
 
@@ -17,25 +18,26 @@ export default function SubscriptionsPage() {
       if (tx.type !== 'expense') continue
       const key = (tx.merchant || tx.description || '').trim().toLowerCase()
       if (!key) continue
+      const amt = convertMinorUnits(tx.amount_minor, getTransactionSourceCurrency(tx), currencyCode)
       if (!groups[key]) {
         groups[key] = {
           name: tx.merchant || tx.description || key,
           count: 0,
-          latestAmount: tx.amount_minor,
+          latestAmount: amt,
           lastDate: tx.date,
         }
       }
       groups[key].count += 1
       if (tx.date > groups[key].lastDate) {
         groups[key].lastDate = tx.date
-        groups[key].latestAmount = tx.amount_minor
+        groups[key].latestAmount = amt
       }
     }
 
     return Object.values(groups)
       .filter((g) => g.count >= 2)
       .sort((a, b) => b.latestAmount - a.latestAmount)
-  }, [transactions])
+  }, [transactions, currencyCode])
 
   const totalMonthlyBurn = detected.reduce((s, d) => s + d.latestAmount, 0)
 

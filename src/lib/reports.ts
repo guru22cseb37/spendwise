@@ -6,7 +6,9 @@ import {
   formatMarketDate,
   getLocalizedCategoryLabel,
   getLocalizedPaymentMethodLabel,
+  getTransactionSourceCurrency,
 } from '@/lib/localization'
+import { convertMinorUnits } from '@/lib/currency'
 
 export function exportCSV(
   transactions: Transaction[],
@@ -30,7 +32,12 @@ export function exportCSV(
   ]
 
   const rows = transactions.map((tx) => {
-    const primaryAmount = tx.amount_minor / 100
+    const convertedMinor = convertMinorUnits(
+      tx.amount_minor,
+      getTransactionSourceCurrency(tx),
+      activeCurrency
+    )
+    const primaryAmount = convertedMinor / 100
     const categoryLabel = getLocalizedCategoryLabel(
       tx.category?.id || tx.category_id || tx.category?.name,
       activeCountry,
@@ -99,7 +106,7 @@ export function exportPrintablePDFReport(
         language
       )
       const cur = categoryMap.get(catName) || { name: catName, total: 0, count: 0 }
-      cur.total += tx.amount_minor
+      cur.total += convertMinorUnits(tx.amount_minor, getTransactionSourceCurrency(tx), activeCurrency)
       cur.count += 1
       categoryMap.set(catName, cur)
     })
@@ -129,7 +136,7 @@ export function exportPrintablePDFReport(
           </td>
           <td style="padding: 8px 10px; color: #52525b;">${payLabel}</td>
           <td style="padding: 8px 10px; text-align: right; font-weight: 700; color: ${isIncome ? '#09090b' : '#991b1b'}; white-space: nowrap;">
-            ${isIncome ? '+' : '-'}${fmt(tx.amount_minor)}
+            ${isIncome ? '+' : '-'}${fmt(convertMinorUnits(tx.amount_minor, getTransactionSourceCurrency(tx), activeCurrency))}
           </td>
         </tr>
       `

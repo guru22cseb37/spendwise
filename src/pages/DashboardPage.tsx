@@ -31,6 +31,7 @@ import {
   formatMarketCurrency,
   formatMarketDate,
   getLocalizedCategoryLabel,
+  getTransactionSourceCurrency,
 } from '@/lib/localization'
 import {
   calculateSafeToSpend,
@@ -69,23 +70,23 @@ export default function DashboardPage() {
     const opening =
       openingConfig.amount_minor > 0
         ? convertMinor(openingConfig.amount_minor, openingConfig.currency, activeCurrency)
-        : convertMinor(profile?.opening_balance_minor || 0, activeCurrency, activeCurrency)
+        : convertMinor(profile?.opening_balance_minor || 0, 'INR', activeCurrency)
     const sinceDate = openingConfig.amount_minor > 0 ? openingConfig.date : ''
     const eligibleTx = sinceDate ? transactions.filter((t) => t.date >= sinceDate) : transactions
     const totalIncome = eligibleTx
       .filter((t) => t.type === 'income')
-      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || activeCurrency, activeCurrency), 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), activeCurrency), 0)
     const totalWageIncome = includeInDashboard
       ? wages
           .filter((w) => w.status !== 'pending' && (!sinceDate || w.work_date >= sinceDate))
-          .reduce((s, w) => s + convertMinor(w.amount_minor, w.currency, activeCurrency), 0)
+          .reduce((s, w) => s + convertMinor(w.amount_minor, getTransactionSourceCurrency(w), activeCurrency), 0)
       : 0
     const totalExpense = eligibleTx
       .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || activeCurrency, activeCurrency), 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), activeCurrency), 0)
     const totalBudgetMinor = budgets
       .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
-      .reduce((s, b) => s + b.total_minor, 0)
+      .reduce((s, b) => s + convertMinor(b.total_minor, 'INR', activeCurrency), 0)
     const totalFundsMinor =
       opening + totalIncome + totalWageIncome > 0
         ? opening + totalIncome + totalWageIncome
@@ -96,16 +97,16 @@ export default function DashboardPage() {
     const monthWageIncome = includeInDashboard
       ? wages
           .filter((w) => w.status !== 'pending' && w.work_date.startsWith(currentMonth))
-          .reduce((s, w) => s + convertMinor(w.amount_minor, w.currency, activeCurrency), 0)
+          .reduce((s, w) => s + convertMinor(w.amount_minor, getTransactionSourceCurrency(w), activeCurrency), 0)
       : 0
     const monthIncomeMinor =
       monthTx
         .filter((t) => t.type === 'income')
-        .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || activeCurrency, activeCurrency), 0) +
+        .reduce((s, t) => s + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), activeCurrency), 0) +
       monthWageIncome
     const monthExpenseMinor = monthTx
       .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + convertMinor(t.amount_minor, t.currency || activeCurrency, activeCurrency), 0)
+      .reduce((s, t) => s + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), activeCurrency), 0)
     const monthSavingsMinor = monthIncomeMinor - monthExpenseMinor
 
     return {
@@ -150,7 +151,7 @@ export default function DashboardPage() {
       const day = tx.date.slice(8, 10)
       if (!byDay[day]) byDay[day] = { day: `${day}`, expense: 0, income: 0 }
       const convertedMajor = Math.round(
-        convertMinor(tx.amount_minor, tx.currency || activeCurrency, activeCurrency) / 100
+        convertMinor(tx.amount_minor, getTransactionSourceCurrency(tx), activeCurrency) / 100
       )
       if (tx.type === 'expense') byDay[day].expense += convertedMajor
       else byDay[day].income += convertedMajor
@@ -519,7 +520,7 @@ export default function DashboardPage() {
                 )
                 const convertedMinor = convertMinor(
                   tx.amount_minor,
-                  tx.currency || activeCurrency,
+                  getTransactionSourceCurrency(tx),
                   activeCurrency
                 )
                 return (
