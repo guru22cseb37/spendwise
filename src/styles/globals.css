@@ -304,3 +304,44 @@ h1, h2, h3 {
 .dark .rounded-2xl:hover {
   border-color: rgba(255, 255, 255, 0.14);
 }
+
+/* ============================================================
+   SPENDWISE AI — BLACK LABEL (Obsidian & Titanium)
+   ============================================================ */
+.dark {
+  --background: 220 27% 2%;       /* #040507 Obsidian Black */
+  --foreground: 240 5% 96%;       /* #F4F4F5 Titanium White */
+  --card: 220 27% 7%;             /* #0D1017 Layered Charcoal */
+  --card-foreground: 240 5% 96%;
+  --primary: 240 5% 90%;          /* Brushed Titanium Silver */
+  --primary-foreground: 220 27% 5%;
+  --muted-foreground: 240 5% 65%; /* #A1A1AA Cool Silver */
+  --destructive: 0 72% 45%;       /* Controlled Dark Crimson */
+  --border: 240 6% 15%;
+}
+
+.dark body {
+  background-color: #040507;
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% -15%, rgba(255, 255, 255, 0.055), transparent);
+}
+
+.dark aside {
+  background: #080a0f !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.07) !important;
+}
+
+.dark .nav-item-active {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02)) !important;
+  color: #f4f4f5 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 24px -10px rgba(255, 255, 255, 0.25);
+}
+
+.dark .rounded-2xl {
+  background: linear-gradient(180deg, rgba(16, 19, 27, 0.92), rgba(11, 13, 19, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    0 24px 48px -20px rgba(0, 0, 0, 0.85);
+}

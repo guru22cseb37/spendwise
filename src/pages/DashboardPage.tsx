@@ -170,11 +170,14 @@ export default function DashboardPage() {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
+            YOUR FINANCIAL WORLD.
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mt-1">
             Money Overview
           </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Spend smarter, control leaks, and build your savings.
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </p>
         </div>
 
@@ -432,23 +435,23 @@ export default function DashboardPage() {
                 <AreaChart data={dailyChartData}>
                   <defs>
                     <linearGradient id="smExpense" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#EF6461" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#EF6461" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#991B1B" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#991B1B" stopOpacity={0} />
                     </linearGradient>
                     <linearGradient id="smIncome" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#16A34A" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#16A34A" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#E4E4E7" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#E4E4E7" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E9EBEF" vertical={false} />
-                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#7B8190' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: '#7B8190' }} axisLine={false} tickLine={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#A1A1AA' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#A1A1AA' }} axisLine={false} tickLine={false} />
                   <Tooltip />
                   <Area
                     type="monotone"
                     dataKey="income"
                     name="Income"
-                    stroke="#16A34A"
+                    stroke="#E4E4E7"
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#smIncome)"
@@ -457,7 +460,7 @@ export default function DashboardPage() {
                     type="monotone"
                     dataKey="expense"
                     name="Expenses"
-                    stroke="#EF6461"
+                    stroke="#DC2626"
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#smExpense)"
