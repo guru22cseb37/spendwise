@@ -178,7 +178,19 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}
+            className="rounded-full gap-2 border-white/10 bg-white/5 hover:bg-white/10 text-xs"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+            Quick Entry
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] rounded bg-white/10 text-muted-foreground">
+              Ctrl+K
+            </kbd>
+          </Button>
           <Button
             variant={saveModeEnabled ? 'default' : 'outline'}
             size="sm"
