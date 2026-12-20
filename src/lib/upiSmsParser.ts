@@ -10,36 +10,40 @@ export interface ParsedUpiSms {
 
 const CATEGORY_RULES: Array<{ category: string; pattern: RegExp }> = [
   {
-    category: 'healthcare',
+    category: 'cat-healthcare',
     pattern: /\b(pharmacy|apollo|medplus|1mg|pharmeasy|netmeds|clinic|hospital|medical|medicine|doctor|health|lab)\b/i,
   },
   {
-    category: 'food',
+    category: 'cat-food',
     pattern: /\b(swiggy|zomato|eats|food|restaurant|cafe|coffee|tea|bakery|biryani|pizza|burger|dominos|kfc|mcdonald|hotel|mess|canteen)\b/i,
   },
   {
-    category: 'transport',
+    category: 'cat-groceries',
+    pattern: /\b(blinkit|zepto|instamart|bigbasket|dmart|grocery|groceries|supermarket|kirana|mart)\b/i,
+  },
+  {
+    category: 'cat-transport',
     pattern: /\b(uber|ola|rapido|metro|irctc|redbus|petrol|fuel|diesel|parking|toll|fastag|auto|cab|bus|train|flight)\b/i,
   },
   {
-    category: 'shopping',
-    pattern: /\b(amazon|flipkart|myntra|ajio|meesho|nykaa|dmart|reliance|trends|mall|store|mart|supermarket|kirana)\b/i,
+    category: 'cat-entertainment',
+    pattern: /\b(amazon|flipkart|myntra|ajio|meesho|nykaa|trends|mall|store|shopping|netflix|spotify|prime|hotstar|bookmyshow|pvr|inox|cinema|movie|game|youtube)\b/i,
   },
   {
-    category: 'bills',
-    pattern: /\b(airtel|jio|vi|bsnl|electricity|bescom|tneb|water|gas|broadband|wifi|recharge|dth|bill|rent)\b/i,
+    category: 'cat-utilities',
+    pattern: /\b(airtel|jio|vi|bsnl|electricity|bescom|tneb|water|gas|broadband|wifi|recharge|dth|bill)\b/i,
   },
   {
-    category: 'entertainment',
-    pattern: /\b(netflix|spotify|prime|hotstar|bookmyshow|pvr|inox|cinema|movie|game|youtube)\b/i,
+    category: 'cat-housing',
+    pattern: /\b(rent|landlord|pg|hostel|flat|maintenance)\b/i,
   },
 ]
 
 export function parseUpiSms(smsText: string): ParsedUpiSms | null {
-  const text = smsText.trim()
+  const text = smsText.replace(/\s+/g, ' ').trim()
   if (!text) return null
 
-  // Match Rs. 450, INR 450.00, ₹450, etc.
+  // Match Rs. 450, Rs.1.00, INR 450.00, ₹450, - ₹1
   const amountMatch =
     text.match(/(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i) ||
     text.match(/([\d,]+(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹)/i)
@@ -48,14 +52,16 @@ export function parseUpiSms(smsText: string): ParsedUpiSms | null {
   const amount = Number(amountMatch[1].replace(/,/g, ''))
   if (!amount || Number.isNaN(amount)) return null
 
-  const lower = text.toLowerCase()
-  const isIncome = /\b(credited|received|deposited|refund|cashback)\b/.test(lower)
+  const isIncome =
+    /\b(credited|received|deposited|refund|cashback)\b/i.test(text) &&
+    !/\b(debited|paid|sent|spent|withdrawn)\b/i.test(text)
   const type: 'income' | 'expense' = isIncome ? 'income' : 'expense'
 
-  // Extract merchant / VPA after "to", "at", "from", or "VPA"
+  // Supports KVB, HDFC, SBI, Axis, ICICI, GPay ("Paid to X from Account 9182"), PhonePe, Paytm
   const merchantMatch =
-    text.match(/(?:to|at|towards|vpa)\s+([A-Za-z0-9@._\-\s]{2,30}?)(?:\s+(?:on|via|ref|upi|avl|bal|$))/i) ||
-    text.match(/to\s+([A-Za-z0-9@._\-]+)/i)
+    text.match(/(?:paid to|sent to|to vpa|vpa|to|at|towards)\s+([A-Za-z0-9@._\- ]{2,40}?)(?:\s+(?:from account|from a\/c|on|via|ref|upi|avl|bal|info|not you|$))/i) ||
+    text.match(/UPI\/(?:DR|CR)\/\d+\/([A-Za-z0-9._\- ]{2,30})/i) ||
+    text.match(/(?:paid to|to)\s+([A-Za-z0-9@._\-]+)/i)
 
   let merchant = merchantMatch?.[1]?.trim() || ''
   if (merchant.includes('@')) {
@@ -65,15 +71,17 @@ export function parseUpiSms(smsText: string): ParsedUpiSms | null {
     merchant = isIncome ? 'UPI Credit' : 'UPI Payment'
   }
 
-  let category_id = 'other'
-  for (const rule of CATEGORY_RULES) {
-    if (rule.pattern.test(text)) {
-      category_id = rule.category
-      break
+  let category_id = isIncome ? 'cat-salary' : 'cat-other'
+  if (!isIncome) {
+    for (const rule of CATEGORY_RULES) {
+      if (rule.pattern.test(text)) {
+        category_id = rule.category
+        break
+      }
     }
   }
 
-  const payment_method: ParsedUpiSms['payment_method'] = /\b(upi|vpa|gpay|phonepe|paytm|bhim)\b/i.test(text)
+  const payment_method: ParsedUpiSms['payment_method'] = /\b(upi|vpa|gpay|phonepe|paytm|bhim|okaxis|okicici|okhdfcbank|oksbi|ybl|ibl)\b/i.test(text)
     ? 'upi'
     : 'bank_transfer'
 

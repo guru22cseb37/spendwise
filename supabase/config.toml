@@ -2,6 +2,10 @@ project_id = "spendwiseai"
 
 [edge_runtime.secrets]
 GROQ_API_KEY = "env(GROQ_API_KEY)"
+SMS_WEBHOOK_SECRET = "env(SMS_WEBHOOK_SECRET)"
 
 [functions.ai-chat]
 verify_jwt = true
+
+[functions.sms-webhook]
+verify_jwt = false

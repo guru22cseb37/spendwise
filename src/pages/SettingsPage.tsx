@@ -317,6 +317,11 @@ export default function SettingsPage() {
         <OpeningBalanceCard />
       </motion.div>
 
+      {/* Auto SMS / UPI Tracking (Android MacroDroid Webhook) */}
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.14 }}>
+        <AutoSmsWebhookCard />
+      </motion.div>
+
       {/* Danger zone */}
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
         <Card className="border-destructive/30">
@@ -454,6 +459,68 @@ function OpeningBalanceCard() {
           <Button type="button" variant="outline" onClick={handleReset}>
             Reset
           </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function AutoSmsWebhookCard() {
+  const { user } = useAuthStore()
+  const { addToast } = useUIStore()
+  const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
+  const webhookUrl = supabaseUrl
+    ? `${supabaseUrl}/functions/v1/sms-webhook`
+    : 'https://<your-project>.supabase.co/functions/v1/sms-webhook'
+
+  const copy = async (label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      addToast({ title: `${label} copied`, variant: 'success', duration: 2000 })
+    } catch {
+      addToast({ title: 'Copy failed', variant: 'warning' })
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Automatic UPI / Bank SMS Sync (Android)</CardTitle>
+        <CardDescription>
+          Connect MacroDroid on Android to automatically log every bank &amp; UPI SMS into SpendWise AI in the background.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-xs">
+        <div>
+          <Label className="text-xs">Webhook URL (HTTP POST)</Label>
+          <div className="flex gap-2 mt-1">
+            <Input readOnly value={webhookUrl} className="font-mono text-[11px]" />
+            <Button type="button" variant="outline" size="sm" onClick={() => copy('Webhook URL', webhookUrl)}>
+              Copy
+            </Button>
+          </div>
+        </div>
+        <div>
+          <Label className="text-xs">Your User ID</Label>
+          <div className="flex gap-2 mt-1">
+            <Input readOnly value={user?.id || 'Sign in to view ID'} className="font-mono text-[11px]" />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!user?.id}
+              onClick={() => user?.id && copy('User ID', user.id)}
+            >
+              Copy
+            </Button>
+          </div>
+        </div>
+        <div className="rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-1 text-muted-foreground leading-relaxed">
+          <p className="font-semibold text-foreground">Quick MacroDroid Setup:</p>
+          <p>1. Trigger → <strong>SMS Received</strong> (contains: <code>debited</code>, <code>credited</code>, or <code>Paid to</code>).</p>
+          <p>2. Action → <strong>HTTP Request (POST)</strong> to the Webhook URL above.</p>
+          <p>3. Header: <code>x-webhook-secret</code> = your Supabase secret.</p>
+          <p>4. Body (JSON): <code>{'{"text":"[sms_message]","user_id":"<Your User ID>"}'}</code></p>
         </div>
       </CardContent>
     </Card>
