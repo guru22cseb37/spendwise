@@ -30,6 +30,7 @@ import { useLocalization } from '@/stores/countryStore'
 import {
   formatMarketCurrency,
   formatMarketDate,
+  getBaseLedgerCurrency,
   getLocalizedCategoryLabel,
   getTransactionSourceCurrency,
 } from '@/lib/localization'
@@ -70,7 +71,7 @@ export default function DashboardPage() {
     const opening =
       openingConfig.amount_minor > 0
         ? convertMinor(openingConfig.amount_minor, openingConfig.currency, activeCurrency)
-        : convertMinor(profile?.opening_balance_minor || 0, 'INR', activeCurrency)
+        : convertMinor(profile?.opening_balance_minor || 0, getBaseLedgerCurrency(), activeCurrency)
     const sinceDate = openingConfig.amount_minor > 0 ? openingConfig.date : ''
     const eligibleTx = sinceDate ? transactions.filter((t) => t.date >= sinceDate) : transactions
     const totalIncome = eligibleTx
@@ -86,7 +87,7 @@ export default function DashboardPage() {
       .reduce((s, t) => s + convertMinor(t.amount_minor, getTransactionSourceCurrency(t), activeCurrency), 0)
     const totalBudgetMinor = budgets
       .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
-      .reduce((s, b) => s + convertMinor(b.total_minor, 'INR', activeCurrency), 0)
+      .reduce((s, b) => s + convertMinor(b.total_minor, getBaseLedgerCurrency(), activeCurrency), 0)
     const totalFundsMinor =
       opening + totalIncome + totalWageIncome > 0
         ? opening + totalIncome + totalWageIncome

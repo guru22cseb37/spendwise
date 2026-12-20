@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Pencil, Trash2, Copy, ChevronRight } from 'lucide-react'
 import { formatCurrency } from '@/lib/calculations'
-import { getLocalizedCategoryLabel, formatMarketCurrency, formatMarketDate, getTransactionSourceCurrency } from '@/lib/localization'
+import { getLocalizedCategoryLabel, formatMarketCurrency, formatMarketDate, getTransactionSourceCurrency, isTaiwanLegacyAccount } from '@/lib/localization'
 import { convertMinorUnits } from '@/lib/currency'
 import { transactionTypeSign, paymentMethodLabel, cn } from '@/lib/utils'
 import { Transaction } from '@/types'
@@ -34,6 +34,10 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
   const sourceCurrency = getTransactionSourceCurrency(transaction)
   const displayAmountMinor = convertMinorUnits(transaction.amount_minor, sourceCurrency, currencyCode)
   const isDifferentOriginalCurrency = sourceCurrency !== currencyCode
+  const showRahulInrEquivalent = isTaiwanLegacyAccount() && countryCode === 'TW'
+  const rahulInrMinor = showRahulInrEquivalent
+    ? convertMinorUnits(displayAmountMinor, 'TWD', 'INR')
+    : 0
 
   const sign = transactionTypeSign(transaction.type)
   const isIncome = transaction.type === 'income'
@@ -130,11 +134,15 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
             )}>
               {sign}{formatMarketCurrency(displayAmountMinor, countryCode, language)}
             </p>
-            {isDifferentOriginalCurrency && countryCode === 'TW' && (
+            {showRahulInrEquivalent ? (
+              <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
+                ≈ {formatMarketCurrency(rahulInrMinor, 'IN', 'en')}
+              </p>
+            ) : isDifferentOriginalCurrency && countryCode === 'TW' ? (
               <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
                 {formatCurrency(transaction.amount_minor, sourceCurrency, locale)}
               </p>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -163,11 +171,15 @@ export function TransactionItem({ transaction, index }: TransactionItemProps) {
             )}>
               {sign}{formatMarketCurrency(displayAmountMinor, countryCode, language)}
             </p>
-            {isDifferentOriginalCurrency && countryCode === 'TW' && (
+            {showRahulInrEquivalent ? (
+              <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
+                ≈ {formatMarketCurrency(rahulInrMinor, 'IN', 'en')}
+              </p>
+            ) : isDifferentOriginalCurrency && countryCode === 'TW' ? (
               <p className="text-[11px] font-medium text-muted-foreground/80 tabular-nums">
                 {formatCurrency(transaction.amount_minor, sourceCurrency, locale)}
               </p>
-            )}
+            ) : null}
           </div>
 
           {/* Quick Actions: Edit & Delete */}

@@ -4,6 +4,7 @@ import {
   CountryCode,
   LanguageCode,
   formatMarketCurrency,
+  getBaseLedgerCurrency,
   getLocalizedCategoryLabel,
   getTransactionSourceCurrency,
 } from '@/lib/localization'
@@ -90,10 +91,10 @@ export function calculateSafeToSpend(
 
   const totalBudgetMinor = budgets
     .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
-    .reduce((sum, b) => sum + convertMinor(b.total_minor, 'INR', currency), 0)
+    .reduce((sum, b) => sum + convertMinor(b.total_minor, getBaseLedgerCurrency(), currency), 0)
 
   const reservedForGoalsMinor = goals.reduce(
-    (sum, g) => sum + convertMinor(g.monthly_contribution_minor || 0, 'INR', currency),
+    (sum, g) => sum + convertMinor(g.monthly_contribution_minor || 0, getBaseLedgerCurrency(), currency),
     0
   )
 
@@ -157,7 +158,7 @@ export function calculateSpendingHealth(
 
   const totalBudget = budgets
     .filter((b) => b.start_date?.startsWith(currentMonth) || b.period === 'monthly')
-    .reduce((s, b) => s + convertMinor(b.total_minor, 'INR', currency), 0)
+    .reduce((s, b) => s + convertMinor(b.total_minor, getBaseLedgerCurrency(), currency), 0)
 
   const budgetUsedPercent = totalBudget > 0 ? Math.round((currExpense / totalBudget) * 100) : 0
   const monthOverMonthPercent =

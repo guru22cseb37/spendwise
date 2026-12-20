@@ -7,6 +7,7 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { supabase } from '@/lib/supabase'
 import { UserProfile } from '@/types'
+import { setActiveUserEmailForCurrency } from '@/lib/localization'
 
 export interface AuthUser {
   id: string
@@ -82,6 +83,7 @@ export const useAuthStore = create<AuthState>()(
 
     setSession: (session) => {
       const user = session?.user ?? null
+      setActiveUserEmailForCurrency(user?.email || null)
       if (user) {
         const userKey = `spendwise_user_profile_${user.id}`
         let prof: UserProfile | null = null
@@ -132,6 +134,7 @@ export const useAuthStore = create<AuthState>()(
     },
 
     signOut: async () => {
+      setActiveUserEmailForCurrency(null)
       await supabase.auth.signOut()
       try {
         const { useTransactionStore } = await import('@/stores/transactionStore')

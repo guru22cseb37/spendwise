@@ -373,17 +373,51 @@ export function formatMarketCurrency(
 }
 
 /**
+ * Accounts whose legacy transactions (without a `currency` column, or recorded
+ * on/before 2026-12-20 while the app defaulted to INR) were actually entered in TWD.
+ * Strictly scoped — does NOT affect any other account.
+ */
+const TAIWAN_LEGACY_BASE_EMAILS = new Set(['rahulx0237@gmail.com'])
+const TAIWAN_LEGACY_CUTOFF_DATE = '2026-12-20'
+
+let _activeUserEmail: string | null = null
+
+export function setActiveUserEmailForCurrency(email?: string | null): void {
+  _activeUserEmail = email ? email.trim().toLowerCase() : null
+}
+
+export function isTaiwanLegacyAccount(email?: string | null): boolean {
+  const e = (email ?? _activeUserEmail ?? '').trim().toLowerCase()
+  return Boolean(e) && TAIWAN_LEGACY_BASE_EMAILS.has(e)
+}
+
+export function getBaseLedgerCurrency(): 'INR' | 'TWD' {
+  return isTaiwanLegacyAccount() ? 'TWD' : 'INR'
+}
+
+/**
  * Determine the TRUE original currency of a stored transaction/record.
- * Legacy Supabase rows omit the `currency` column — those rows were entered
- * in the base ledger currency ('INR'), NOT whichever display currency is active.
+ * - For rahulx0237@gmail.com ONLY: legacy rows without a currency column (or
+ *   existing rows dated on/before 2026-12-20 mistakenly stamped INR) are TWD.
+ * - For every other account: uses stored currency, falling back to 'INR'.
  */
 export function getTransactionSourceCurrency(
-  record?: { currency?: string | null } | null,
-  defaultBaseCurrency: 'INR' | 'TWD' = 'INR'
+  record?: { currency?: string | null; date?: string | null; work_date?: string | null } | null,
+  defaultBaseCurrency?: 'INR' | 'TWD'
 ): string {
   const c = record?.currency?.trim().toUpperCase()
+  const recordDate = (record?.date || record?.work_date || '').slice(0, 10)
+
+  if (isTaiwanLegacyAccount()) {
+    if (!c) return 'TWD'
+    if (c === 'INR' && (!recordDate || recordDate <= TAIWAN_LEGACY_CUTOFF_DATE)) {
+      return 'TWD'
+    }
+    return c.length === 3 ? c : 'TWD'
+  }
+
   if (c && c.length === 3) return c
-  return defaultBaseCurrency
+  return defaultBaseCurrency || 'INR'
 }
 
 export function formatMarketDate(

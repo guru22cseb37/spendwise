@@ -26,7 +26,7 @@ import { useUIStore } from '@/stores/uiStore'
 import { Budget, BudgetStatus, BudgetPeriod } from '@/types'
 import { computeBudgetStatus, formatCurrency, formatPercent } from '@/lib/calculations'
 import { convertAmount, convertMinorUnits } from '@/lib/currency'
-import { getTransactionSourceCurrency } from '@/lib/localization'
+import { getBaseLedgerCurrency, getTransactionSourceCurrency } from '@/lib/localization'
 import { exportCSV, exportPrintablePDFReport } from '@/lib/reports'
 import { TransactionItem } from '@/components/transactions/TransactionItem'
 import { Button } from '@/components/ui/button'
@@ -129,7 +129,7 @@ export default function BudgetsPage() {
     }))
     const statuses = budgets.map(b =>
       computeBudgetStatus(
-        { ...b, total_minor: convertMinorUnits(b.total_minor, 'INR', currency) },
+        { ...b, total_minor: convertMinorUnits(b.total_minor, getBaseLedgerCurrency(), currency) },
         convertedTxs,
         selectedDate
       )
