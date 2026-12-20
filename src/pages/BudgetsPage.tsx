@@ -165,7 +165,7 @@ export default function BudgetsPage() {
   const overallRemaining = Math.max(0, totalBudgeted - totalSpent)
 
   return (
-    <div className="p-4 lg:p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="w-full p-4 sm:p-5 lg:p-6 pb-24 md:pb-8 space-y-6 max-w-7xl mx-auto">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

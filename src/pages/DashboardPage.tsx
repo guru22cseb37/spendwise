@@ -190,7 +190,7 @@ export default function DashboardPage() {
   }, [countryCode, language, timezone])
 
   return (
-    <div className="space-y-6 pb-20 md:pb-8 max-w-7xl mx-auto">
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 sm:space-y-6 pb-24 md:pb-8 max-w-7xl mx-auto">
       {/* Editorial Black Label Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -267,33 +267,33 @@ export default function DashboardPage() {
             {t.dashboard.reduction}: <span className="text-red-400 font-medium">-{fmt(metrics.totalExpenseMinor)}</span>
           </p>
 
-          <div className="mt-6 grid grid-cols-3 gap-4 pt-5 border-t border-white/[0.08]">
-            <div>
-              <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <ArrowUpRight className="h-3.5 w-3.5 text-zinc-300" />
-                {t.dashboard.incomeThisMonth}
+          <div className="mt-6 grid grid-cols-1 min-[420px]:grid-cols-3 gap-3 sm:gap-4 pt-5 border-t border-white/[0.08]">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground flex items-center gap-1 truncate">
+                <ArrowUpRight className="h-3.5 w-3.5 text-zinc-300 shrink-0" />
+                <span className="truncate">{t.dashboard.incomeThisMonth}</span>
               </p>
-              <p className="mt-1 text-lg font-semibold text-foreground tabular-nums">
+              <p className="mt-1 text-base sm:text-lg font-semibold text-foreground tabular-nums truncate">
                 {fmt(metrics.monthIncomeMinor)}
               </p>
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <ArrowDownRight className="h-3.5 w-3.5 text-red-400" />
-                {t.dashboard.expensesThisMonth}
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground flex items-center gap-1 truncate">
+                <ArrowDownRight className="h-3.5 w-3.5 text-red-400 shrink-0" />
+                <span className="truncate">{t.dashboard.expensesThisMonth}</span>
               </p>
-              <p className="mt-1 text-lg font-semibold text-foreground tabular-nums">
+              <p className="mt-1 text-base sm:text-lg font-semibold text-foreground tabular-nums truncate">
                 {fmt(metrics.monthExpenseMinor)}
               </p>
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <Wallet className="h-3.5 w-3.5 text-zinc-300" />
-                {t.dashboard.savingsThisMonth}
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground flex items-center gap-1 truncate">
+                <Wallet className="h-3.5 w-3.5 text-zinc-300 shrink-0" />
+                <span className="truncate">{t.dashboard.savingsThisMonth}</span>
               </p>
               <p
                 className={cn(
-                  'mt-1 text-lg font-semibold tabular-nums',
+                  'mt-1 text-base sm:text-lg font-semibold tabular-nums truncate',
                   metrics.monthSavingsMinor >= 0 ? 'text-zinc-100' : 'text-red-400'
                 )}
               >

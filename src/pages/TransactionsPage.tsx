@@ -228,7 +228,7 @@ export default function TransactionsPage() {
   }
 
   return (
-    <div className="p-4 lg:p-6 space-y-5">
+    <div className="w-full p-4 sm:p-5 lg:p-6 pb-24 md:pb-8 space-y-5 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div>

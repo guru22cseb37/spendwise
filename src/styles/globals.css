@@ -345,3 +345,15 @@ h1, h2, h3 {
     inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
     0 24px 48px -20px rgba(0, 0, 0, 0.85);
 }
+
+/* Universal responsive safety across 320px phones, tablets, laptops & 4K */
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

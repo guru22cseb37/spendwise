@@ -28,7 +28,7 @@ export function MobileNav() {
               key={item.path}
               to={item.path}
               className={cn(
-                'flex flex-col items-center gap-1 px-3 py-2 rounded-xl transition-all min-w-[3rem]',
+                'relative flex flex-col items-center gap-1 px-2 sm:px-3 py-2 rounded-xl transition-all flex-1 min-w-0 max-w-[5.5rem]',
                 isActive
                   ? 'text-primary'
                   : 'text-muted-foreground hover:text-foreground'

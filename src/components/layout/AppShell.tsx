@@ -20,14 +20,14 @@ export function AppShell({ children }: AppShellProps) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const location = useLocation()
 
-  // Track if screen is desktop (>= 1024px)
+  // Track if screen is tablet/desktop (>= 768px, matching Tailwind md: breakpoint)
   const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   )
 
   useEffect(() => {
     const handleResize = () => {
-      const desktop = window.innerWidth >= 1024
+      const desktop = window.innerWidth >= 768
       setIsDesktop(desktop)
       if (desktop) {
         setMobileSidebarOpen(false)
@@ -72,7 +72,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Main content area */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden relative z-10">
         {/* Top header */}
-        <header className="flex items-center gap-3 px-4 h-14 border-b border-border bg-card/80 backdrop-blur-sm shrink-0 lg:px-6 relative z-20 pointer-events-auto">
+        <header className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 h-14 border-b border-border bg-card/80 backdrop-blur-sm shrink-0 lg:px-6 relative z-20 pointer-events-auto min-w-0">
           {/* Mobile menu button (only visible <1024px) */}
           <Button
             variant="ghost"

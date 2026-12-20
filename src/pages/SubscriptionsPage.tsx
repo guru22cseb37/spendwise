@@ -42,7 +42,7 @@ export default function SubscriptionsPage() {
   const totalMonthlyBurn = detected.reduce((s, d) => s + d.latestAmount, 0)
 
   return (
-    <div className="space-y-6 pb-20 md:pb-8 max-w-5xl mx-auto">
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 sm:space-y-6 pb-24 md:pb-8 max-w-5xl mx-auto">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           Subscriptions Tracker

@@ -63,7 +63,7 @@ export default function SaveModePage() {
   }
 
   return (
-    <div className="space-y-6 pb-20 md:pb-8 max-w-6xl mx-auto">
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 sm:space-y-6 pb-24 md:pb-8 max-w-6xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

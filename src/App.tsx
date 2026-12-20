@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
 import { useCountryStore } from '@/stores/countryStore'
 import { fetchLiveExchangeRates } from '@/lib/currency'
+import { configureNativeAutoTrack, flushNativePendingQueue, isNativeAndroid } from '@/lib/nativeAutoTrack'
 import { supabase } from '@/lib/supabase'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingScreen } from '@/components/layout/LoadingScreen'
@@ -43,6 +44,11 @@ function App() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session as any)
       if (session?.user?.id) {
+        if (isNativeAndroid()) {
+          configureNativeAutoTrack({ userId: session.user.id }).then(() => {
+            flushNativePendingQueue()
+          })
+        }
         fetchProfile(session.user.id).then(() => {
           const p = useAuthStore.getState().profile
           syncFromProfile(p?.currency, p?.locale)
@@ -54,6 +60,11 @@ function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session as any)
       if (session?.user?.id) {
+        if (isNativeAndroid()) {
+          configureNativeAutoTrack({ userId: session.user.id }).then(() => {
+            flushNativePendingQueue()
+          })
+        }
         fetchProfile(session.user.id).then(() => {
           const p = useAuthStore.getState().profile
           syncFromProfile(p?.currency, p?.locale)

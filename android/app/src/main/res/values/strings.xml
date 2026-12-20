@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SpendWise AI</string>
+    <string name="title_activity_main">SpendWise AI</string>
+    <string name="package_name">com.spendwise.ai</string>
+    <string name="custom_url_scheme">com.spendwise.ai</string>
+</resources>

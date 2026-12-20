@@ -40,8 +40,8 @@ export default function CalendarPage() {
   const selectedItems = byDate[selectedDay]?.items || []
 
   return (
-    <div className="space-y-6 pb-20 md:pb-8 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between">
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 sm:space-y-6 pb-24 md:pb-8 max-w-6xl mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Financial Calendar
@@ -73,16 +73,16 @@ export default function CalendarPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <div className="grid grid-cols-7 gap-2 text-center text-xs font-medium text-muted-foreground mb-3">
+        <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-sm min-w-0">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-[10px] sm:text-xs font-medium text-muted-foreground mb-2 sm:mb-3">
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
               <div key={d}>{d}</div>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {Array.from({ length: startOffset }).map((_, i) => (
-              <div key={`empty-${i}`} className="h-20 rounded-xl bg-background/40" />
+              <div key={`empty-${i}`} className="h-14 sm:h-20 rounded-lg sm:rounded-xl bg-background/40" />
             ))}
             {Array.from({ length: daysInMonth }).map((_, idx) => {
               const dayNum = idx + 1
@@ -95,8 +95,8 @@ export default function CalendarPage() {
                   type="button"
                   onClick={() => setSelectedDay(dateStr)}
                   className={cn(
-                    'h-20 rounded-xl border p-2 text-left flex flex-col justify-between transition-all hover:border-emerald-500/50',
-                    isSelected ? 'border-emerald-600 bg-emerald-500/5' : 'border-border bg-background/60'
+                    'h-14 sm:h-20 rounded-lg sm:rounded-xl border p-1 sm:p-2 text-left flex flex-col justify-between transition-all hover:border-white/25 min-w-0 overflow-hidden',
+                    isSelected ? 'border-white/35 bg-white/[0.08]' : 'border-border bg-background/60'
                   )}
                 >
                   <span className="text-xs font-semibold text-foreground">{dayNum}</span>

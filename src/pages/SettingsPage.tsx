@@ -23,6 +23,17 @@ import {
 } from '@/components/ui/select'
 import { fromMinorUnits } from '@/lib/calculations'
 import { getGroqApiKey, setCustomGroqApiKey } from '@/lib/groq'
+import {
+  AutoTrackStatus,
+  configureNativeAutoTrack,
+  flushNativePendingQueue,
+  getDefaultWebhookUrl,
+  getNativeAutoTrackStatus,
+  getSavedWebhookSecret,
+  isNativeAndroid,
+  openNativeNotificationSettings,
+  requestNativeSmsPermissions,
+} from '@/lib/nativeAutoTrack'
 
 export default function SettingsPage() {
   const { profile, updateProfile, signOut } = useAuthStore()
@@ -90,7 +101,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="p-4 lg:p-6 space-y-6 max-w-2xl">
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-6 pb-24 md:pb-8 max-w-3xl mx-auto">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground mt-0.5">
@@ -468,10 +479,24 @@ function OpeningBalanceCard() {
 function AutoSmsWebhookCard() {
   const { user } = useAuthStore()
   const { addToast } = useUIStore()
-  const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
-  const webhookUrl = supabaseUrl
-    ? `${supabaseUrl}/functions/v1/sms-webhook`
-    : 'https://<your-project>.supabase.co/functions/v1/sms-webhook'
+  const nativeAndroid = isNativeAndroid()
+  const defaultUrl = getDefaultWebhookUrl()
+  const webhookUrl = defaultUrl || 'https://<your-project>.supabase.co/functions/v1/sms-webhook'
+
+  const [secret, setSecret] = useState(() => getSavedWebhookSecret())
+  const [status, setStatus] = useState<AutoTrackStatus | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const refreshStatus = async () => {
+    const s = await getNativeAutoTrackStatus()
+    setStatus(s)
+  }
+
+  useState(() => {
+    if (nativeAndroid) {
+      refreshStatus()
+    }
+  })
 
   const copy = async (label: string, value: string) => {
     try {
@@ -482,17 +507,91 @@ function AutoSmsWebhookCard() {
     }
   }
 
+  const handleSaveNativeConfig = async () => {
+    if (!user?.id) {
+      addToast({ title: 'Sign in first', variant: 'warning' })
+      return
+    }
+    setSaving(true)
+    const ok = await configureNativeAutoTrack({
+      userId: user.id,
+      webhookUrl,
+      webhookSecret: secret,
+      enabled: true,
+    })
+    setSaving(false)
+    await refreshStatus()
+    addToast({
+      title: ok ? 'Auto-Tracking Activated' : 'Saved Locally',
+      description: ok
+        ? 'Bank SMS & UPI notifications will now sync automatically in the background.'
+        : 'Open inside the SpendWise Android APK to enable background SMS & notification tracking.',
+      variant: ok ? 'success' : 'default',
+    })
+  }
+
+  const handleRequestSms = async () => {
+    const granted = await requestNativeSmsPermissions()
+    await refreshStatus()
+    addToast({
+      title: granted ? 'SMS Permission Granted' : 'Permission Denied',
+      description: granted
+        ? 'Bank SMS messages will be tracked automatically.'
+        : 'Enable SMS permission in Android Settings to auto-track bank alerts.',
+      variant: granted ? 'success' : 'warning',
+    })
+  }
+
+  const handleFlush = async () => {
+    const res = await flushNativePendingQueue()
+    await refreshStatus()
+    addToast({
+      title: `Synced ${res.flushed} queued transaction${res.flushed === 1 ? '' : 's'}`,
+      description: res.remaining > 0 ? `${res.remaining} still pending retry.` : 'Queue is clear.',
+      variant: 'success',
+    })
+  }
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Automatic UPI / Bank SMS Sync (Android)</CardTitle>
+        <CardTitle className="text-base">
+          {nativeAndroid
+            ? 'Native SMS & UPI Auto-Tracking'
+            : 'Automatic UPI / Bank SMS Sync (Android APK)'}
+        </CardTitle>
         <CardDescription>
-          Connect MacroDroid on Android to automatically log every bank &amp; UPI SMS into SpendWise AI in the background.
+          {nativeAndroid
+            ? 'SpendWise reads bank SMS & GPay / PhonePe / Paytm notifications directly in the background and logs them to Supabase.'
+            : 'Install the SpendWise Android APK (Capacitor) for built-in background SMS & UPI notification tracking — no extra app needed.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-xs">
+        {nativeAndroid && status && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Bank SMS</p>
+              <p className="font-semibold mt-0.5 text-foreground">
+                {status.smsPermission ? 'Active' : 'Not Allowed'}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">UPI Alerts</p>
+              <p className="font-semibold mt-0.5 text-foreground">
+                {status.notificationPermission ? 'Active' : 'Not Allowed'}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Offline Queue</p>
+              <p className="font-semibold mt-0.5 text-foreground">
+                {status.pendingCount} pending
+              </p>
+            </div>
+          </div>
+        )}
+
         <div>
-          <Label className="text-xs">Webhook URL (HTTP POST)</Label>
+          <Label className="text-xs">Webhook URL</Label>
           <div className="flex gap-2 mt-1">
             <Input readOnly value={webhookUrl} className="font-mono text-[11px]" />
             <Button type="button" variant="outline" size="sm" onClick={() => copy('Webhook URL', webhookUrl)}>
@@ -500,6 +599,23 @@ function AutoSmsWebhookCard() {
             </Button>
           </div>
         </div>
+
+        <div>
+          <Label className="text-xs">Webhook Secret (SMS_WEBHOOK_SECRET)</Label>
+          <div className="flex gap-2 mt-1">
+            <Input
+              type="password"
+              placeholder="Enter your Supabase SMS_WEBHOOK_SECRET"
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              className="font-mono text-[11px]"
+            />
+            <Button type="button" size="sm" disabled={saving} onClick={handleSaveNativeConfig}>
+              {saving ? 'Saving...' : 'Activate'}
+            </Button>
+          </div>
+        </div>
+
         <div>
           <Label className="text-xs">Your User ID</Label>
           <div className="flex gap-2 mt-1">
@@ -515,13 +631,23 @@ function AutoSmsWebhookCard() {
             </Button>
           </div>
         </div>
-        <div className="rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-1 text-muted-foreground leading-relaxed">
-          <p className="font-semibold text-foreground">Quick MacroDroid Setup:</p>
-          <p>1. Trigger → <strong>SMS Received</strong> (contains: <code>debited</code>, <code>credited</code>, or <code>Paid to</code>).</p>
-          <p>2. Action → <strong>HTTP Request (POST)</strong> to the Webhook URL above.</p>
-          <p>3. Header: <code>x-webhook-secret</code> = your Supabase secret.</p>
-          <p>4. Body (JSON): <code>{'{"text":"[sms_message]","user_id":"<Your User ID>"}'}</code></p>
-        </div>
+
+        {nativeAndroid && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button type="button" variant="outline" size="sm" onClick={handleRequestSms}>
+              Grant SMS Permission
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => openNativeNotificationSettings()}>
+              Open Notification Access
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={handleFlush}>
+              Sync Offline Queue
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={refreshStatus}>
+              Refresh Status
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   )
